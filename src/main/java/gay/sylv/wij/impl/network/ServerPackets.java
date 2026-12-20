@@ -18,6 +18,7 @@
 package gay.sylv.wij.impl.network;
 
 import gay.sylv.wij.api.entity.event.ServerPlayerEventsExtra;
+import gay.sylv.wij.impl.Main;
 import gay.sylv.wij.impl.block.Blocks;
 import gay.sylv.wij.impl.block.entity.WorldJarBlockEntity;
 import gay.sylv.wij.impl.dimension.Dimensions;
@@ -31,11 +32,13 @@ import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.portal.TeleportTransition;
@@ -92,16 +95,7 @@ public final class ServerPackets implements Initializable {
 			}
 			
 			ServerPlayer player = context.player();
-			((PlayerWithReturn) player).worldinajar$setReturnLocation(
-					new Networking.JarLocation(BlockPos.containing(player.position()), player.level().dimension())
-			);
-			((PlayerWithEnteredJar) player).worldinajar$setJarLocation(payload.jarLocation());
-			((PlayerWithReturn) player).worldinajar$setReturnPos(player.position());
-			context.responseSender().sendPacket(createExternalChunkUpdate(level, jar));
-			
-			ServerLevel targetLevel = Objects.requireNonNull(server.getLevel(Dimensions.JAR));
-			TeleportTransition transition = new TeleportTransition(targetLevel, Vec3.atCenterOf(jar.getInternalSpawnPos()), Vec3.ZERO, 0.0f, 0.0f, TeleportTransition.DO_NOTHING);
-			player.teleport(transition);
+			enterJar(player, jar);
 		});
 		ServerPlayNetworking.registerGlobalReceiver(JarLoadedPayload.TYPE, (payload, context) -> {
 			Networking.JarLocation jarLocation = payload.jarLocation();
@@ -123,7 +117,56 @@ public final class ServerPackets implements Initializable {
 		});
 	}
 	
-	private ExternalChunkUpdatePayload createExternalChunkUpdate(ServerLevel level, WorldJarBlockEntity jar) {
+	/**
+	 * Moves a player into a placed jar. Also used by {@code /jar admin enter}.
+	 *
+	 * @return {@code false} if the jar or the jar dimension is unavailable.
+	 */
+	public static boolean enterJar(ServerPlayer player, WorldJarBlockEntity jar) {
+		MinecraftServer server = player.level().getServer();
+		if (server == null) return false;
+		if (!(jar.getLevel() instanceof ServerLevel jarLevel)) return false;
+		ServerLevel targetLevel = server.getLevel(Dimensions.JAR);
+		if (targetLevel == null) return false;
+		
+		((PlayerWithReturn) player).worldinajar$setReturnLocation(
+				new Networking.JarLocation(BlockPos.containing(player.position()), player.level().dimension())
+		);
+		((PlayerWithReturn) player).worldinajar$setReturnPos(player.position());
+		((PlayerWithEnteredJar) player).worldinajar$setJarLocation(
+				new Networking.JarLocation(jar.getBlockPos(), jarLevel.dimension())
+		);
+		jar.setLastHolder(player.getUUID());
+		
+		ServerPlayNetworking.send(player, createExternalChunkUpdate(jarLevel, jar));
+		TeleportTransition transition = new TeleportTransition(targetLevel, Vec3.atCenterOf(jar.getInternalSpawnPos()), Vec3.ZERO, 0.0f, 0.0f, TeleportTransition.DO_NOTHING);
+		player.teleport(transition);
+		return true;
+	}
+	
+	/**
+	 * Moves a player out of the jar dimension to their return position.
+	 * Also used by {@code /jar exit} and {@code /jar admin exit}.
+	 *
+	 * @return {@code false} if the player is not inside a jar or the return level is unavailable.
+	 */
+	public static boolean exitJar(ServerPlayer player) {
+		if (!player.level().dimension().equals(Dimensions.JAR)) return false;
+		MinecraftServer server = player.level().getServer();
+		if (server == null) return false;
+		
+		Vec3 returnPos = ((PlayerWithReturn) player).worldinajar$getReturnPos();
+		ResourceKey<Level> returnDim = ((PlayerWithReturn) player).worldinajar$getReturnDimension();
+		ServerLevel returnLevel = server.getLevel(returnDim);
+		if (returnLevel == null) return false;
+		
+		Main.removeFakePlayer((ServerLevel) player.level(), player);
+		TeleportTransition transition = new TeleportTransition(returnLevel, returnPos, Vec3.ZERO, 0.0f, 0.0f, TeleportTransition.DO_NOTHING);
+		player.teleport(transition);
+		return true;
+	}
+	
+	public static ExternalChunkUpdatePayload createExternalChunkUpdate(ServerLevel level, WorldJarBlockEntity jar) {
 		PalettedContainer<BlockState> externalBlockStateContainer = Instantiation.blockStatePalettedContainer();
 		Iterator<BlockPos> blockPosIterator = BlockPos.betweenClosed(new BlockPos(0, 0, 0), new BlockPos(15, 15, 15)).iterator();
 		for (BlockPos blockPos : BlockPos.betweenClosed(jar.getBlockPos().offset(-8, -8, -8), jar.getBlockPos().offset(7, 7, 7))) {

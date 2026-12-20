@@ -20,6 +20,9 @@
 		"fabric-datagen": [
 			"gay.sylv.wij.impl.datagen.DataGenerator"
 		],
+		"fabric-client-gametest": [
+			"gay.sylv.wij.impl.client.ClientGameTest"
+		],
 		"main": [
 			"gay.sylv.wij.impl.Main"
 		],

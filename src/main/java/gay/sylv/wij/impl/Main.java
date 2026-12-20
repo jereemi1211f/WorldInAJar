@@ -22,6 +22,7 @@ import gay.sylv.wij.impl.attachment.Attachments;
 import gay.sylv.wij.impl.block.Blocks;
 import gay.sylv.wij.impl.block.entity.WorldJarBlockEntity;
 import gay.sylv.wij.impl.block.tag.BlockTags;
+import gay.sylv.wij.impl.command.JarCommand;
 import gay.sylv.wij.impl.component.Components;
 import gay.sylv.wij.impl.datagen.DynamicDataGenerator;
 import gay.sylv.wij.impl.dimension.Dimensions;
@@ -37,6 +38,7 @@ import gay.sylv.wij.impl.worldgen.JarChunkGenerator;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.entity.FakePlayer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -83,6 +85,8 @@ public final class Main implements ModInitializer {
 		CreativeModeTabs.INSTANCE.initialize();
 		
 		Networking.INSTANCE.initialize();
+		
+		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> JarCommand.register(dispatcher));
 		
 		Registry.register(BuiltInRegistries.CHUNK_GENERATOR, modId("jar"), JarChunkGenerator.CODEC);
 		

@@ -76,11 +76,11 @@ public abstract class PlayerMixin extends LivingEntity implements PlayerWithRetu
 	
 	@Override
 	public Optional<Networking.JarLocation> worldinajar$getJarLocation() {
-		return Optional.ofNullable(getAttached(Attachments.RETURN_JAR_LOCATION));
+		return Optional.ofNullable(getAttached(Attachments.ENTERED_JAR_LOCATION));
 	}
 	
 	@Override
 	public void worldinajar$setJarLocation(Networking.JarLocation location) {
-		setAttached(Attachments.RETURN_JAR_LOCATION, location);
+		setAttached(Attachments.ENTERED_JAR_LOCATION, location);
 	}
 }

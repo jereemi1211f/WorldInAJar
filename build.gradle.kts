@@ -42,6 +42,11 @@ loom {
 
 fabricApi {
 	configureDataGeneration()
+	configureTests {
+		eula.set(true)
+		clearRunDirectory.set(true)
+		username.set("Player0")
+	}
 }
 
 java {

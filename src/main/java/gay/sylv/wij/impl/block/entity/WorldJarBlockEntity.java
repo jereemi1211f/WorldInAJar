@@ -30,6 +30,7 @@ import gay.sylv.wij.impl.duck.PlayerWithReturn;
 import gay.sylv.wij.impl.network.JarChunkUpdatePayload;
 import gay.sylv.wij.impl.network.JarLoadedAckPayload;
 import gay.sylv.wij.impl.network.Networking;
+import gay.sylv.wij.impl.network.ServerPackets;
 import gay.sylv.wij.impl.network.client.JarEnterPayload;
 import gay.sylv.wij.impl.network.client.JarLoadedPayload;
 import gay.sylv.wij.impl.util.Constants;
@@ -134,6 +135,12 @@ public class WorldJarBlockEntity extends BaseContainerBlockEntity implements Lig
 	private JarEntry jarEntry = new JarEntry(-1);
 	
 	/**
+	 * The last player to enter this jar, used by {@code /jar back}.
+	 */
+	@Nullable
+	private UUID lastHolder;
+	
+	/**
 	 * If the {@link BlockState}s in the jar have changed.
 	 * <p>
 	 * This is used in rendering to determine whether we need to rebuild the VBOs.
@@ -158,6 +165,19 @@ public class WorldJarBlockEntity extends BaseContainerBlockEntity implements Lig
 	
 	public int getScale() {
 		return scale;
+	}
+	
+	public JarEntry getJarEntry() {
+		return jarEntry;
+	}
+	
+	public @Nullable UUID getLastHolder() {
+		return lastHolder;
+	}
+	
+	public void setLastHolder(@Nullable UUID lastHolder) {
+		this.lastHolder = lastHolder;
+		this.setChanged();
 	}
 	
 	public static LockCode getContainerLock() {
@@ -306,6 +326,15 @@ public class WorldJarBlockEntity extends BaseContainerBlockEntity implements Lig
 		scale = modInput.getIntOr("scale", DEFAULT_SCALE);
 		jarEntry = new JarEntry(modInput.getIntOr("id", -1));
 		internalSpawnPos = jarEntry.chunkPos().getWorldPosition().above();
+		lastHolder = modInput.getString("last_holder")
+				.map(string -> {
+					try {
+						return UUID.fromString(string);
+					} catch (IllegalArgumentException ignored) {
+						return null;
+					}
+				})
+				.orElse(null);
 		targetJarLocation = modInput.read("target_jar_location", Networking.JarLocation.CODEC).orElse(null);
 	}
 	
@@ -315,6 +344,7 @@ public class WorldJarBlockEntity extends BaseContainerBlockEntity implements Lig
 		ValueOutput modOutput = output.child(Constants.COMPAT_MOD_ID);
 		if (scale != 0) modOutput.putInt("scale", scale);
 		modOutput.putInt("id", jarEntry.id());
+		if (lastHolder != null) modOutput.putString("last_holder", lastHolder.toString());
 		if (targetJarLocation != null) modOutput.store("target_jar_location", Networking.JarLocation.CODEC, targetJarLocation);
 	}
 	
@@ -539,17 +569,7 @@ public class WorldJarBlockEntity extends BaseContainerBlockEntity implements Lig
 			}
 			if (!isReturnJar) return InteractionResult.SUCCESS;
 			
-			MinecraftServer server = level.getServer();
-			assert server != null;
-			
-			Vec3 returnPos = ((PlayerWithReturn) player).worldinajar$getReturnPos();
-			ResourceKey<Level> returnDim = ((PlayerWithReturn) player).worldinajar$getReturnDimension();
-			
-			Main.removeFakePlayer((ServerLevel) level, (ServerPlayer) player);
-			
-			ServerLevel returnLevel = server.getLevel(returnDim);
-			TeleportTransition transition = new TeleportTransition(returnLevel, returnPos, Vec3.ZERO, 0.0f, 0.0f, TeleportTransition.DO_NOTHING);
-			((ServerPlayer) player).teleport(transition);
+			ServerPackets.exitJar((ServerPlayer) player);
 			return InteractionResult.SUCCESS;
 		}
 	}
