@@ -25,20 +25,23 @@ import gay.sylv.wij.impl.block.item.WorldJarBlockItem;
 import gay.sylv.wij.impl.client.block.entity.render.WorldJarRenderer;
 import gay.sylv.wij.impl.util.Conversions;
 import gay.sylv.wij.impl.util.Initializable;
-import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.core.registries.BuiltInClientRegistries;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraft.core.Registry;
+import net.minecraft.core.WritableRegistry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
+import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.minecraft.world.level.material.MapColor;
 import org.jetbrains.annotations.NotNull;
 
@@ -64,10 +67,11 @@ public final class Blocks implements Initializable {
 						BlockBehaviour.Properties.of()
 								.mapColor(MapColor.STONE)
 								.strength(3.0F)
-								.sound(SoundType.METAL)
+								.sound(BlockSoundSets.METAL)
 								.noOcclusion()
 								.isRedstoneConductor(net.minecraft.world.level.block.Blocks::never)
-								.isViewBlocking(net.minecraft.world.level.block.Blocks::never)
+								.isViewBlocking((state, level, pos, box) -> false)
+								.setId(blockKey("world_jar"))
 				),
 				WorldJarBlockEntity::new,
 				WorldJarBlockItem::new,
@@ -76,7 +80,7 @@ public final class Blocks implements Initializable {
 		
 		SUSSYSTONE = register(
 				"sussystone",
-				new Block(BlockBehaviour.Properties.ofFullCopy(net.minecraft.world.level.block.Blocks.COBBLESTONE))
+				new Block(BlockBehaviour.Properties.ofFullCopy(net.minecraft.world.level.block.Blocks.COBBLESTONE).setId(blockKey("sussystone")))
 		);
 		
 		REINFORCED_ECHNOPLAST = registerCreativePlaced(
@@ -85,6 +89,7 @@ public final class Blocks implements Initializable {
 						BlockBehaviour.Properties.ofFullCopy(net.minecraft.world.level.block.Blocks.GLASS)
 								.mapColor(MapColor.COLOR_GRAY)
 								.strength(-1.0F, INFINITE_EXPLOSION_RESISTANCE)
+								.setId(blockKey("reinforced_echnoplast"))
 				)
 		);
 		
@@ -93,10 +98,11 @@ public final class Blocks implements Initializable {
 				new TransparentJarContainmentBlock(
 						BlockBehaviour.Properties.of()
 								.mapColor(MapColor.WOOD)
-								.sound(SoundType.NETHER_WOOD)
+								.sound(BlockSoundSets.NETHER_WOOD)
 								.noOcclusion()
 								.strength(REINFORCED_ECHNOPLAST.block().defaultDestroyTime(), REINFORCED_ECHNOPLAST.block().getExplosionResistance())
 								.isRedstoneConductor(net.minecraft.world.level.block.Blocks::never)
+								.setId(blockKey("cork_block"))
 				)
 		);
 		
@@ -108,6 +114,7 @@ public final class Blocks implements Initializable {
 								.instrument(NoteBlockInstrument.BASEDRUM)
 								.strength(-1.0F, 3600000.0F)
 								.isValidSpawn(net.minecraft.world.level.block.Blocks::never)
+								.setId(blockKey("cracked_bedrock"))
 				)
 		);
 		
@@ -116,27 +123,36 @@ public final class Blocks implements Initializable {
 		}
 	}
 	
+	private static ResourceKey<Block> blockKey(@NotNull String id) {
+		return ResourceKey.create(Registries.BLOCK, modId(id));
+	}
+	
 	private static Block registerBlock(@NotNull String id, Block block) {
-		return Registry.register(BuiltInRegistries.BLOCK, modId(id), block);
+		return Registry.register(BuiltInRegistries.BLOCK, blockKey(id), block);
+	}
+	
+	private static ResourceKey<Item> itemKey(@NotNull String id) {
+		return ResourceKey.create(Registries.ITEM, modId(id));
 	}
 	
 	private static BlockHolder<BlockItem> registerCreativePlaced(@NotNull String id, Block block) {
-		return register(id, block, new CreativePlacedBlockItem(block, new Item.Properties()));
+		return register(id, block, new CreativePlacedBlockItem(block, new Item.Properties().setId(itemKey(id))));
 	}
 	
 	private static BlockHolder<BlockItem> register(@NotNull String id, Block block) {
-		return register(id, block, new BlockItem(block, new Item.Properties()));
+		return register(id, block, new BlockItem(block, new Item.Properties().setId(itemKey(id))));
 	}
 	
 	private static <I extends Item> BlockHolder<I> register(@NotNull String id, Block block, I item) {
 		block = registerBlock(id, block);
-		item = Registry.register(BuiltInRegistries.ITEM, modId(id), item);
+		item = Registry.register(BuiltInRegistries.ITEM, itemKey(id), item);
 		return new BlockHolder<>(block, item);
 	}
 	
 	private static <I extends BlockItem, BE extends BlockEntity> BlockEntityHolder<I, BE> registerBlockEntityItem(@NotNull String id, Block block, BlockEntityType.BlockEntitySupplier<BE> supplier, BlockItemSupplier<I> item, Item.Properties itemProperties) {
+		itemProperties.setId(itemKey(id));
 		BlockHolder<I> holder = register(id, block, item.create(block, itemProperties));
-		BlockEntityType<BE> type = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, modId(id), BlockEntityType.Builder.of(supplier, block).build());
+		BlockEntityType<BE> type = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, modId(id), FabricBlockEntityTypeBuilder.<BE>create(supplier::create, block).build());
 		return Conversions.convert(holder, type);
 	}
 	
@@ -152,16 +168,11 @@ public final class Blocks implements Initializable {
 		@Override
 		public void initialize() {
 			register(WORLD_JAR, WorldJarRenderer::new);
-			addRenderType(WORLD_JAR.block(), RenderType.cutout());
-			addRenderType(REINFORCED_ECHNOPLAST.block(), RenderType.translucent());
 		}
 		
-		private static <I extends Item, BE extends BlockEntity> void register(@NotNull BlockEntityHolder<I, BE> holder, BlockEntityRendererProvider<BE> rendererProvider) {
-			BlockEntityRenderers.register(holder.type(), rendererProvider);
-		}
-		
-		private static void addRenderType(Block block, RenderType renderType) {
-			BlockRenderLayerMap.INSTANCE.putBlock(block, renderType);
+		@SuppressWarnings({"unchecked", "rawtypes"})
+		private static <I extends Item, BE extends BlockEntity, S extends net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState> void register(@NotNull BlockEntityHolder<I, BE> holder, BlockEntityRendererProvider<BE, S> rendererProvider) {
+			BlockEntityRenderers.register((WritableRegistry) BuiltInClientRegistries.BLOCK_ENTITY_RENDERER, holder.type(), rendererProvider);
 		}
 	}
 	

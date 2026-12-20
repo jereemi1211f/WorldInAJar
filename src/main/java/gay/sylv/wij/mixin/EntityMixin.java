@@ -62,7 +62,7 @@ abstract class EntityMixin {
 	private void afterSetPos(double oldX, double oldY, double oldZ, CallbackInfo ci) {
 		if ((Entity) (Object) this instanceof ServerPlayer player && player.level().dimension().equals(Dimensions.JAR)) {
 			((PlayerWithEnteredJar) this).worldinajar$getJarLocation().ifPresent(jarLocation -> {
-				ServerLevel jarLevel = Objects.requireNonNull(player.server.getLevel(jarLocation.dimension())).getLevel();
+				ServerLevel jarLevel = Objects.requireNonNull(player.level().getServer().getLevel(jarLocation.dimension())).getLevel();
 				Optional<WorldJarBlockEntity> optionalJar = jarLevel.getBlockEntity(jarLocation.blockPos(), Blocks.WORLD_JAR.type());
 				if (optionalJar.isEmpty()) return;
 				WorldJarBlockEntity jar = optionalJar.get();
@@ -115,7 +115,7 @@ abstract class EntityMixin {
 	private void worldinajar$setRot(Consumer<FakePlayer> setRot) {
 		if ((Entity) (Object) this instanceof ServerPlayer player && player.level().dimension().equals(Dimensions.JAR)) {
 			((PlayerWithEnteredJar) this).worldinajar$getJarLocation().ifPresent(jarLocation -> {
-				ServerLevel jarLevel = Objects.requireNonNull(player.server.getLevel(jarLocation.dimension())).getLevel();
+				ServerLevel jarLevel = Objects.requireNonNull(player.level().getServer().getLevel(jarLocation.dimension())).getLevel();
 				Optional<WorldJarBlockEntity> optionalJar = jarLevel.getBlockEntity(jarLocation.blockPos(), Blocks.WORLD_JAR.type());
 				if (optionalJar.isEmpty()) return;
 				WorldJarBlockEntity jar = optionalJar.get();

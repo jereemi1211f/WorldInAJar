@@ -17,14 +17,25 @@
  */
 package gay.sylv.wij.impl.util.jar;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import gay.sylv.wij.impl.util.Constants;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import org.jetbrains.annotations.NotNull;
 
 public class JarEntries extends SavedData {
-	public static final String FILE_NAME = Constants.COMPAT_MOD_ID + "_jar_data";
+	public static final String FILE_NAME = "jar_data";
+	public static final Codec<JarEntries> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+			Codec.INT.optionalFieldOf("jar_count", 0).forGetter(JarEntries::getJarCount)
+	).apply(instance, JarEntries::new));
+	public static final SavedDataType<JarEntries> TYPE = new SavedDataType<>(
+			Constants.modId(FILE_NAME),
+			JarEntries::new,
+			CODEC,
+			DataFixTypes.SAVED_DATA_RAIDS
+	);
 	
 	private int jarCount;
 	
@@ -32,21 +43,12 @@ public class JarEntries extends SavedData {
 		this.jarCount = 0;
 	}
 	
-	public static SavedData.Factory<JarEntries> factory() {
-		return new SavedData.Factory<>(JarEntries::new, JarEntries::load, null);
+	public JarEntries(int jarCount) {
+		this.jarCount = jarCount;
 	}
 	
-	public static @NotNull JarEntries load(CompoundTag tag, HolderLookup.Provider registries) {
-		int jarCount = tag.getInt("jar_count");
-		JarEntries data = new JarEntries();
-		data.jarCount = jarCount;
-		return data;
-	}
-	
-	@Override
-	public @NotNull CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
-		tag.putInt("jar_count", jarCount);
-		return tag;
+	public int getJarCount() {
+		return jarCount;
 	}
 	
 	public @NotNull JarEntry getFreeJarEntry() {

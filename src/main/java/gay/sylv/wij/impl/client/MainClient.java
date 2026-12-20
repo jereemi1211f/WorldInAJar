@@ -22,7 +22,6 @@ import gay.sylv.wij.impl.client.render.JarInternalsRenderer;
 import gay.sylv.wij.impl.network.client.ClientPackets;
 import gay.sylv.wij.impl.util.Constants;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import org.slf4j.Logger;
 
 public final class MainClient implements ClientModInitializer {
@@ -34,7 +33,7 @@ public final class MainClient implements ClientModInitializer {
 		
 		ClientPackets.INSTANCE.initialize();
 		
-		CoreShaderRegistrationCallback.EVENT.register(context -> JarInternalsRenderer.INSTANCE.initialize());
+		JarInternalsRenderer.INSTANCE.initialize();
 		
 		LOGGER.info("{}/Client loaded", Constants.MOD_NAME);
 	}

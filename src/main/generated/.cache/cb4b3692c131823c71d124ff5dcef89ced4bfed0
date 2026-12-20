@@ -1,9 +1,9 @@
-// 1.21.1	2025-03-29T20:03:34.511334113	World In a Jar/Recipes
-853614779c54a39db84ab7ef60d82799ad60566c data/worldinajar/recipe/reinforced_echnoplast.json
-f6c0a96153553b3de7d2cac52ce45373c3f027bb data/worldinajar/advancement/recipes/tools/bedrock_pickaxe.json
-33c27c049baa48303fad6487dedf3cad89102b36 data/worldinajar/advancement/recipes/misc/cork_block.json
-fe82e15c0e4317b4d29e998addb37b8e376ad46c data/worldinajar/advancement/recipes/misc/world_jar.json
-f0325b1103a559a02d044c162f95ee6a3be39ba6 data/worldinajar/recipe/bedrock_pickaxe.json
-6e2cb6d73c6853cd9664d8387f7110ab7a1915e9 data/worldinajar/recipe/cork_block.json
-4d0aa5cc374ba2ec4d4b3e266142e580be43302c data/worldinajar/recipe/world_jar.json
-ec9bdbf14f73c5d90c7941c551c27d6d7122b326 data/worldinajar/advancement/recipes/misc/reinforced_echnoplast.json
+// 26.4	-999999999-01-01T00:00:00	World In a Jar/Recipes
+647edf93d130c044398cde18a5b9171b70f35a3f data/worldinajar/advancement/recipes/misc/cork_block.json
+8817523efc0d052b2c4914834adad42018ab003e data/worldinajar/advancement/recipes/misc/reinforced_echnoplast.json
+f70bd8181c9464860392613c38556e5440ac5652 data/worldinajar/advancement/recipes/misc/world_jar.json
+782a5fe991d4059d87cee20f30c61ee95569a790 data/worldinajar/advancement/recipes/tools/bedrock_pickaxe.json
+6a2b0217ecfc8d70e621314ddf9757a7e6208ea8 data/worldinajar/recipe/bedrock_pickaxe.json
+7c227112e9261fde5f4af73bbdd1400f48cf3a2a data/worldinajar/recipe/cork_block.json
+8932ef357ba0a818a65d06685ea87f16688841e5 data/worldinajar/recipe/reinforced_echnoplast.json
+465fd97bf432fe8e781d6a875b9b4c5714174a6d data/worldinajar/recipe/world_jar.json

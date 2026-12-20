@@ -25,9 +25,10 @@ import net.minecraft.client.color.block.BlockTintCache;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -43,15 +44,20 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * A {@link net.minecraft.world.level.BlockAndTintGetter} for {@link JarLevelChunkSection}s.
+ * A {@link net.minecraft.client.renderer.block.BlockAndTintGetter} for {@link JarLevelChunkSection}s.
  * TODO: use the entity world's lighting
  * @author sylv
  */
-public class JarRenderChunkRegion implements BlockAndTintGetter {
+public class JarRenderChunkRegion implements net.minecraft.client.renderer.block.BlockAndTintGetter {
 	/**
 	 * A cache of biome colors for calculating biome color.
 	 */
-	private final Map<ColorResolver, BlockTintCache> tintCache = createTintCache(BiomeColors.GRASS_COLOR_RESOLVER, BiomeColors.FOLIAGE_COLOR_RESOLVER, BiomeColors.WATER_COLOR_RESOLVER);
+	private final Map<ColorResolver, BlockTintCache> tintCache = createTintCache(
+			BiomeColors.GRASS_COLOR_RESOLVER,
+			BiomeColors.FOLIAGE_COLOR_RESOLVER,
+			BiomeColors.DRY_FOLIAGE_COLOR_RESOLVER,
+			BiomeColors.WATER_COLOR_RESOLVER
+	);
 	private final WorldJarBlockEntity jar;
 	private final JarLevelLightEngine lightEngine;
 	
@@ -69,8 +75,10 @@ public class JarRenderChunkRegion implements BlockAndTintGetter {
 	}
 	
 	@Override
-	public float getShade(Direction direction, boolean shade) {
-		return Objects.requireNonNull(jar.getLevel()).getShade(direction, shade);
+	public CardinalLighting cardinalLighting() {
+		Level level = Objects.requireNonNull(jar.getLevel());
+		if (level instanceof ClientLevel clientLevel) return clientLevel.cardinalLighting();
+		return CardinalLighting.DEFAULT;
 	}
 	
 	@Override
@@ -87,7 +95,7 @@ public class JarRenderChunkRegion implements BlockAndTintGetter {
 	@Override
 	public BlockEntity getBlockEntity(BlockPos pos) {
 		ChunkPos chunkPos = Conversions.convert(pos);
-		LightChunk chunk = jar.getChunk(chunkPos.x, chunkPos.z);
+		LightChunk chunk = jar.getChunk(chunkPos.x(), chunkPos.z());
 		return chunk != null ? chunk.getBlockEntity(pos) : null;
 	}
 	
@@ -107,7 +115,7 @@ public class JarRenderChunkRegion implements BlockAndTintGetter {
 	}
 	
 	@Override
-	public int getMinBuildHeight() {
+	public int getMinY() {
 		return -64;
 	}
 	

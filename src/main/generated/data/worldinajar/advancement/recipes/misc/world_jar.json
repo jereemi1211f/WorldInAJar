@@ -33,7 +33,7 @@
     },
     "has_the_recipe": {
       "conditions": {
-        "recipe": "worldinajar:world_jar"
+        "recipes": "worldinajar:world_jar"
       },
       "trigger": "minecraft:recipe_unlocked"
     }

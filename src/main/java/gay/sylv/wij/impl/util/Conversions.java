@@ -29,7 +29,10 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import org.jetbrains.annotations.NotNull;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
@@ -46,7 +49,13 @@ public final class Conversions {
 		return new IoSupplier<>() {
 			@Override
 			public @NotNull InputStream get() throws IOException {
-				return new ByteArrayInputStream(image.asByteArray());
+				int width = image.getWidth();
+				int height = image.getHeight();
+				BufferedImage buffered = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+				buffered.setRGB(0, 0, width, height, image.getPixels(), 0, width);
+				ByteArrayOutputStream output = new ByteArrayOutputStream();
+				ImageIO.write(buffered, "png", output);
+				return new ByteArrayInputStream(output.toByteArray());
 			}
 		};
 	}

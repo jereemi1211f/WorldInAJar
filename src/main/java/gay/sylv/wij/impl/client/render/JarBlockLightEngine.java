@@ -20,8 +20,17 @@ package gay.sylv.wij.impl.client.render;
 import net.minecraft.world.level.chunk.LightChunkGetter;
 import net.minecraft.world.level.lighting.BlockLightEngine;
 
-public class JarBlockLightEngine extends BlockLightEngine {
+/**
+ * 26.4 port: {@link BlockLightEngine} is final now, so this class wraps an instance instead of extending it.
+ */
+public class JarBlockLightEngine {
+	private final BlockLightEngine engine;
+	
 	public JarBlockLightEngine(LightChunkGetter chunkSource) {
-		super(chunkSource);
+		this.engine = new BlockLightEngine(chunkSource);
+	}
+	
+	public BlockLightEngine getEngine() {
+		return engine;
 	}
 }

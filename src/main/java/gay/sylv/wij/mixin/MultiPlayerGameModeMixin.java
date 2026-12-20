@@ -17,7 +17,6 @@
  */
 package gay.sylv.wij.mixin;
 
-import com.llamalad7.mixinextras.sugar.Local;
 import gay.sylv.wij.impl.block.Blocks;
 import gay.sylv.wij.impl.dimension.Dimensions;
 import net.minecraft.client.Minecraft;
@@ -37,15 +36,22 @@ public class MultiPlayerGameModeMixin {
 	@Final
 	private Minecraft minecraft;
 	
+	/**
+	 * 26.4 port: {@code Item#canAttackBlock} no longer exists; the method now uses
+	 * {@code ItemStack#canDestroyBlock}. Injecting at HEAD avoids depending on that call site.
+	 */
 	@Inject(
 			method = "destroyBlock",
-			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/Item;canAttackBlock(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;)Z"),
+			at = @At("HEAD"),
 			cancellable = true
 	)
-	private void dontDestroyWorldJar(BlockPos pos, CallbackInfoReturnable<Boolean> cir, @Local BlockState state) {
-		if (this.minecraft.level != null && this.minecraft.level.dimension().equals(Dimensions.JAR) && state.is(Blocks.WORLD_JAR.block())) {
-			cir.setReturnValue(false);
-			cir.cancel();
+	private void dontDestroyWorldJar(BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
+		if (this.minecraft.level != null && this.minecraft.level.dimension().equals(Dimensions.JAR)) {
+			BlockState state = this.minecraft.level.getBlockState(pos);
+			if (state.is(Blocks.WORLD_JAR.block())) {
+				cir.setReturnValue(false);
+				cir.cancel();
+			}
 		}
 	}
 }

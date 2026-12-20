@@ -53,7 +53,7 @@ public abstract class PlayerMixin extends LivingEntity implements PlayerWithRetu
 		if (hasAttached(Attachments.PLAYER_RETURN_POS)) {
 			return getAttachedOrThrow(Attachments.PLAYER_RETURN_POS);
 		} else if (!level().isClientSide()) {
-			return Objects.requireNonNull(level().getServer()).overworld().getSharedSpawnPos().getCenter();
+			return Vec3.atCenterOf(Objects.requireNonNull(level().getServer()).overworld().getRespawnData().globalPos().pos());
 		} else {
 			return new Vec3(0.0d, 0.0d, 0.0d);
 		}

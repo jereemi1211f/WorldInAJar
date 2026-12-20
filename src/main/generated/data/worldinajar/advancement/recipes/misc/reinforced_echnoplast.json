@@ -23,7 +23,7 @@
     },
     "has_the_recipe": {
       "conditions": {
-        "recipe": "worldinajar:reinforced_echnoplast"
+        "recipes": "worldinajar:reinforced_echnoplast"
       },
       "trigger": "minecraft:recipe_unlocked"
     }

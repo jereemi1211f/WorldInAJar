@@ -28,10 +28,10 @@ import org.spongepowered.asm.mixin.injection.At;
 public class ClientPacketListenerMixin {
 	@WrapOperation(
 			method = "getPlayerInfo(Ljava/lang/String;)Lnet/minecraft/client/multiplayer/PlayerInfo;",
-			at = @At(value = "INVOKE", target = "Lcom/mojang/authlib/GameProfile;getName()Ljava/lang/String;")
+			at = @At(value = "INVOKE", target = "Lcom/mojang/authlib/GameProfile;name()Ljava/lang/String;")
 	)
 	private String ignoreFakePlayers(GameProfile instance, Operation<String> original) {
-		if (instance.getId().version() != 3) {
+		if (instance.id().version() != 3) {
 			return original.call(instance);
 		} else {
 			return ""; // an impossible name, so it's never equal

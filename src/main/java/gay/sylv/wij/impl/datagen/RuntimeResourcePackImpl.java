@@ -28,15 +28,16 @@ import gay.sylv.wij.impl.util.Constants;
 import gay.sylv.wij.impl.util.Conversions;
 import net.fabricmc.fabric.api.resource.ModResourcePack;
 import net.fabricmc.loader.api.metadata.ModMetadata;
-import net.minecraft.FileUtil;
+import net.minecraft.util.FileUtil;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.FileToIdConverter;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.*;
-import net.minecraft.server.packs.metadata.MetadataSectionSerializer;
+import net.minecraft.server.packs.metadata.MetadataSectionType;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.IoSupplier;
+import net.minecraft.server.packs.resources.ResourceMetadata;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -45,6 +46,7 @@ import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class RuntimeResourcePackImpl implements RuntimeResourcePack, PackResources, ModResourcePack {
 	public static final RuntimeResourcePackImpl INSTANCE = new RuntimeResourcePackImpl();
@@ -53,32 +55,32 @@ public class RuntimeResourcePackImpl implements RuntimeResourcePack, PackResourc
 	public static final Pack.ResourcesSupplier FIXED_RESOURCES = fixedResources();
 	
 	private static final PackLocationInfo LOCATION = new PackLocationInfo(PACK_ID, Component.literal(Constants.MOD_NAME + " RRP"), PackSource.BUILT_IN, Optional.empty());
-	private static final Map<ResourceLocation, NativeImage> ITEM_TEXTURES = new HashMap<>();
-	private static final Map<ResourceLocation, String> ITEM_TEXTURE_MCMETA = new HashMap<>();
-	private static final Map<ResourceLocation, String> MODELS = new HashMap<>();
-	private static final Map<ResourceLocation, String> ITEM_TAGS = new HashMap<>();
+	private static final Map<Identifier, NativeImage> ITEM_TEXTURES = new HashMap<>();
+	private static final Map<Identifier, String> ITEM_TEXTURE_MCMETA = new HashMap<>();
+	private static final Map<Identifier, String> MODELS = new HashMap<>();
+	private static final Map<Identifier, String> ITEM_TAGS = new HashMap<>();
 	private static final FileToIdConverter ITEM_PNG_LISTER = new FileToIdConverter("textures/item", ".png");
 	private static final FileToIdConverter ITEM_PNG_MCMETA_LISTER = new FileToIdConverter("textures/item", ".png.mcmeta");
 	private static final FileToIdConverter JSON_MODEL_LISTER = new FileToIdConverter("models", ".json");
 	private static final FileToIdConverter JSON_ITEM_TAG_LISTER = FileToIdConverter.json("tags/item");
 	
 	@Override
-	public Map<ResourceLocation, String> getItemMcmeta() {
+	public Map<Identifier, String> getItemMcmeta() {
 		return ITEM_TEXTURE_MCMETA;
 	}
 	
 	@Override
-	public void addItemMcmeta(ResourceLocation id, String mcmetaJson) {
+	public void addItemMcmeta(Identifier id, String mcmetaJson) {
 		ITEM_TEXTURE_MCMETA.put(ITEM_PNG_MCMETA_LISTER.idToFile(id), mcmetaJson);
 	}
 	
 	@Override
-	public Map<ResourceLocation, String> getItemTags() {
+	public Map<Identifier, String> getItemTags() {
 		return ITEM_TAGS;
 	}
 	
 	@Override
-	public void addItemTag(ResourceLocation id, String tagJson) {
+	public void addItemTag(Identifier id, String tagJson) {
 		if (!ITEM_TAGS.containsKey(JSON_ITEM_TAG_LISTER.idToFile(id))) {
 			ITEM_TAGS.put(JSON_ITEM_TAG_LISTER.idToFile(id), tagJson);
 		} else {
@@ -91,37 +93,37 @@ public class RuntimeResourcePackImpl implements RuntimeResourcePack, PackResourc
 			JsonArray oldTags = oldElement.get("values").getAsJsonArray();
 			
 			newTags.addAll(oldTags);
-			Collection<ResourceLocation> ids = newTags.asList().stream()
+			Collection<Identifier> ids = newTags.asList().stream()
 					.map(JsonElement::getAsString)
-					.map(ResourceLocation::tryParse)
+					.map(Identifier::tryParse)
 					.collect(Collectors.toCollection(ArrayList::new));
 			ITEM_TAGS.put(JSON_ITEM_TAG_LISTER.idToFile(id), generatedTag(ids, false));
 		}
 	}
 	
 	@Override
-	public Map<ResourceLocation, String> getModels() {
+	public Map<Identifier, String> getModels() {
 		return MODELS;
 	}
 	
 	@Override
-	public void addModel(ResourceLocation id, String modelJson) {
+	public void addModel(Identifier id, String modelJson) {
 		MODELS.put(JSON_MODEL_LISTER.idToFile(id), modelJson);
 	}
 	
 	@Override
-	public Map<ResourceLocation, NativeImage> getItemTextures() {
+	public Map<Identifier, NativeImage> getItemTextures() {
 		return ITEM_TEXTURES;
 	}
 	
 	@Override
-	public void addItemTexture(ResourceLocation id, NativeImage image) {
+	public void addItemTexture(Identifier id, NativeImage image) {
 		ITEM_TEXTURES.put(ITEM_PNG_LISTER.idToFile(id), image);
 	}
 	
 	@Nullable
 	@Override
-	public IoSupplier<InputStream> getResource(ResourceLocation id) {
+	public IoSupplier<InputStream> getResource(Identifier id) {
 		IoSupplier<InputStream> supplier = getResource(PackType.CLIENT_RESOURCES, id);
 		if (supplier == null) {
 			return getResource(PackType.SERVER_DATA, id);
@@ -130,26 +132,26 @@ public class RuntimeResourcePackImpl implements RuntimeResourcePack, PackResourc
 		}
 	}
 	
-	public static String generatedTag(Collection<ResourceLocation> ids, boolean replace) {
+	public static String generatedTag(Collection<Identifier> ids, boolean replace) {
 		Gson gson = new Gson();
 		return String.format("""
 			{
 				"replace": %s,
 				"values": %s
 			}
-			""", replace, gson.toJson(ids.stream().map(ResourceLocation::toString).collect(Collectors.toList())));
+			""", replace, gson.toJson(ids.stream().map(Identifier::toString).collect(Collectors.toList())));
 	}
 	
 	private static Pack.ResourcesSupplier fixedResources() {
 		return new Pack.ResourcesSupplier() {
 			@Override
-			public @NotNull PackResources openPrimary(PackLocationInfo location) {
+			public @NotNull PackMetadataResources openMetadata(PackLocationInfo location) {
 				return INSTANCE;
 			}
 			
 			@Override
-			public @NotNull PackResources openFull(PackLocationInfo location, Pack.Metadata metadata) {
-				return INSTANCE;
+			public @NotNull Stream<PackResources> openResources(PackLocationInfo location, Pack.Metadata metadata) {
+				return Stream.of(INSTANCE);
 			}
 		};
 	}
@@ -174,7 +176,7 @@ public class RuntimeResourcePackImpl implements RuntimeResourcePack, PackResourc
 	
 	@Nullable
 	@Override
-	public IoSupplier<InputStream> getResource(PackType packType, ResourceLocation id) {
+	public IoSupplier<InputStream> getResource(PackType packType, Identifier id) {
 		if (packType == PackType.CLIENT_RESOURCES) {
 			if (ITEM_TEXTURES.containsKey(id)) {
 				return Conversions.convert(ITEM_TEXTURES.get(id));
@@ -229,8 +231,10 @@ public class RuntimeResourcePackImpl implements RuntimeResourcePack, PackResourc
 	
 	@Nullable
 	@Override
-	public <T> T getMetadataSection(MetadataSectionSerializer<T> deserializer) throws IOException {
-		return AbstractPackResources.getMetadataFromStream(deserializer, Objects.requireNonNull(getRootResource("pack.mcmeta")).get());
+	public <T> T getMetadataSection(MetadataSectionType<T> type) throws IOException {
+		return ResourceMetadata.fromJsonStream(Objects.requireNonNull(getRootResource("pack.mcmeta")).get())
+				.getSection(type)
+				.orElse(null);
 	}
 	
 	@Override

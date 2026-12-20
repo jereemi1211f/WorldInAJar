@@ -22,7 +22,7 @@ import gay.sylv.wij.impl.datagen.DynamicDataGenerator;
 import gay.sylv.wij.impl.util.MapWithException;
 import gay.sylv.wij.impl.util.SafeMap;
 import net.minecraft.resources.FileToIdConverter;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -37,7 +37,7 @@ import static gay.sylv.wij.impl.util.Constants.vanilla;
  * @param woodName The name of the wood (without the log/stem part).
  * @param fullWoodName The name of the fully bark-sided wood, usually the "wood" variant of a log.
  */
-public record BarkType(ResourceLocation logTextureId, String woodName, String fullWoodName, int frames) implements GroupedIdentifier {
+public record BarkType(Identifier logTextureId, String woodName, String fullWoodName, int frames) implements GroupedIdentifier {
 	public static final BarkType ACACIA = new BarkType(vanilla("acacia_log"));
 	public static final BarkType BIRCH = new BarkType(vanilla("birch_log"));
 	public static final BarkType CHERRY = new BarkType(vanilla("cherry_log"));
@@ -52,15 +52,15 @@ public record BarkType(ResourceLocation logTextureId, String woodName, String fu
 	private static final List<BarkType> TYPES = new ArrayList<>();
 	private static final FileToIdConverter PNG_LISTER = new FileToIdConverter("textures/block", ".png");
 	
-	private BarkType(ResourceLocation id) {
+	private BarkType(Identifier id) {
 		this(id, "wood");
 	}
 	
-	private BarkType(ResourceLocation id, String fullWoodName, int frames) {
+	private BarkType(Identifier id, String fullWoodName, int frames) {
 		this(id, defaultWoodName(id), fullWoodName, frames);
 	}
 	
-	private BarkType(ResourceLocation id, String fullWoodName) {
+	private BarkType(Identifier id, String fullWoodName) {
 		this(id, fullWoodName, 1);
 	}
 	
@@ -70,17 +70,17 @@ public record BarkType(ResourceLocation logTextureId, String woodName, String fu
 	
 	/**
 	 * Uses a {@link FileToIdConverter} to convert a resource ID to a fully qualified resource path.
-	 * @return a fully qualified {@link ResourceLocation}.
+	 * @return a fully qualified {@link Identifier}.
 	 */
-	public ResourceLocation toFilePath() {
+	public Identifier toFilePath() {
 		return PNG_LISTER.idToFile(logTextureId);
 	}
 	
-	public ResourceLocation getLogBlockId() {
+	public Identifier getLogBlockId() {
 		return logTextureId;
 	}
 	
-	public ResourceLocation getWoodBlockId() {
+	public Identifier getWoodBlockId() {
 		return logTextureId.withPath(woodName + "_" + fullWoodName);
 	}
 	
@@ -123,7 +123,7 @@ public record BarkType(ResourceLocation logTextureId, String woodName, String fu
 		return TYPES;
 	}
 	
-	private static String defaultWoodName(ResourceLocation id) {
+	private static String defaultWoodName(Identifier id) {
 		String path = id.getPath();
 		int logIndex = path.lastIndexOf("_log");
 		int stemIndex = path.lastIndexOf("_stem");

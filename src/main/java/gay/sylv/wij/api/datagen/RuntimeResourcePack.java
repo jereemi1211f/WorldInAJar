@@ -20,7 +20,7 @@ package gay.sylv.wij.api.datagen;
 import com.mojang.blaze3d.platform.NativeImage;
 import gay.sylv.wij.impl.datagen.RuntimeResourcePackImpl;
 import net.fabricmc.fabric.api.resource.ModResourcePack;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.resources.IoSupplier;
 import org.jetbrains.annotations.Nullable;
@@ -39,22 +39,22 @@ public interface RuntimeResourcePack extends PackResources, ModResourcePack {
 		return RuntimeResourcePackImpl.INSTANCE;
 	}
 	
-	Map<ResourceLocation, String> getItemMcmeta();
+	Map<Identifier, String> getItemMcmeta();
 	
-	void addItemMcmeta(ResourceLocation id, String mcmetaJson);
+	void addItemMcmeta(Identifier id, String mcmetaJson);
 	
-	Map<ResourceLocation, String> getItemTags();
+	Map<Identifier, String> getItemTags();
 	
-	void addItemTag(ResourceLocation id, String tagJson);
+	void addItemTag(Identifier id, String tagJson);
 	
-	Map<ResourceLocation, String> getModels();
+	Map<Identifier, String> getModels();
 	
-	void addModel(ResourceLocation id, String modelJson);
+	void addModel(Identifier id, String modelJson);
 	
-	Map<ResourceLocation, NativeImage> getItemTextures();
+	Map<Identifier, NativeImage> getItemTextures();
 	
-	void addItemTexture(ResourceLocation id, NativeImage image);
+	void addItemTexture(Identifier id, NativeImage image);
 	
 	@Nullable
-	IoSupplier<InputStream> getResource(ResourceLocation id);
+	IoSupplier<InputStream> getResource(Identifier id);
 }

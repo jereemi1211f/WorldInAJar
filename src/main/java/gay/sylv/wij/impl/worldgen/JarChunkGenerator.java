@@ -23,23 +23,20 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.LevelHeightAccessor;
-import net.minecraft.world.level.NoiseColumn;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeGenerationSettings;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.BiomeSource;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
-import net.minecraft.world.level.levelgen.GenerationStep;
-import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.NoiseColumn;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.blending.Blender;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BiConsumer;
 
 public class JarChunkGenerator extends ChunkGenerator {
 	public static final MapCodec<JarChunkGenerator> CODEC = RecordCodecBuilder.mapCodec(
@@ -74,24 +71,6 @@ public class JarChunkGenerator extends ChunkGenerator {
 	}
 	
 	@Override
-	public void applyCarvers(
-			WorldGenRegion level,
-			long seed,
-			RandomState random,
-			BiomeManager biomeManager,
-			StructureManager structureManager,
-			ChunkAccess chunk,
-			GenerationStep.Carving step
-	) {
-		/* no-op */
-	}
-	
-	@Override
-	public void buildSurface(WorldGenRegion level, StructureManager structureManager, RandomState random, ChunkAccess chunk) {
-		/* no-op */
-	}
-	
-	@Override
 	public void spawnOriginalMobs(WorldGenRegion level) {
 		/* no-op */
 	}
@@ -102,11 +81,13 @@ public class JarChunkGenerator extends ChunkGenerator {
 	}
 	
 	@Override
-	public @NotNull CompletableFuture<ChunkAccess> fillFromNoise(
+	public @NotNull CompletableFuture<ChunkAccess> buildTerrain(
+			ChunkAccess chunk,
 			Blender blender,
 			RandomState randomState,
 			StructureManager structureManager,
-			ChunkAccess chunk
+			WorldGenRegion carverBiomeRegion,
+			Set<Holder<Biome>> possibleBiomes
 	) {
 		return CompletableFuture.completedFuture(chunk);
 	}
@@ -122,17 +103,12 @@ public class JarChunkGenerator extends ChunkGenerator {
 	}
 	
 	@Override
-	public int getBaseHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor level, RandomState random) {
-		return 320;
-	}
-	
-	@Override
 	public @NotNull NoiseColumn getBaseColumn(int x, int z, LevelHeightAccessor height, RandomState random) {
-		return new NoiseColumn(0, new BlockState[]{});
+		return new NoiseColumn(height.getMinY(), height.getHeight());
 	}
 	
 	@Override
-	public void addDebugScreenInfo(List<String> info, RandomState random, BlockPos pos) {
+	public void addDebugScreenInfo(BiConsumer<String, String> addFact, RandomState random, BlockPos pos, net.minecraft.world.level.levelgen.densityfunction.SamplerContext samplerContext) {
 		/* no-op */
 	}
 }

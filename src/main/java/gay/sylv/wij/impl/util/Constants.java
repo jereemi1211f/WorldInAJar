@@ -17,8 +17,8 @@
  */
 package gay.sylv.wij.impl.util;
 
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.FastColor;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 
 public final class Constants {
 	public static final String MOD_ID = "worldinajar";
@@ -34,15 +34,15 @@ public final class Constants {
 	/**
 	 * The color of the default texture mask used.
 	 */
-	public static final int TEXTURE_MASK = FastColor.ABGR32.color(255, 255, 0, 255);
+	public static final int TEXTURE_MASK = ARGB.color(255, 255, 0, 255);
 	
 	private Constants() {}
 	
-	public static ResourceLocation modId(String path) {
-		return ResourceLocation.fromNamespaceAndPath(COMPAT_MOD_ID, path);
+	public static Identifier modId(String path) {
+		return Identifier.fromNamespaceAndPath(COMPAT_MOD_ID, path);
 	}
 	
-	public static ResourceLocation vanilla(String path) {
-		return ResourceLocation.withDefaultNamespace(path);
+	public static Identifier vanilla(String path) {
+		return Identifier.withDefaultNamespace(path);
 	}
 }

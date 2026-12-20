@@ -101,14 +101,14 @@ public final class Main implements ModInitializer {
 		
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
 			if (!(handler.getPlayer() instanceof FakePlayer) && handler.getPlayer().level().dimension().equals(Dimensions.JAR)) {
-				removeFakePlayer(handler.getPlayer().serverLevel(), handler.getPlayer());
+				removeFakePlayer((ServerLevel) handler.getPlayer().level(), handler.getPlayer());
 			}
 		});
 		
 		ServerLifecycleEvents.SERVER_STOPPING.register((server) -> {
 			server.getPlayerList().getPlayers().forEach(player -> {
 				if (!(player instanceof FakePlayer) && player.level().dimension().equals(Dimensions.JAR)) {
-					removeFakePlayer(player.serverLevel(), player);
+					removeFakePlayer((ServerLevel) player.level(), player);
 				}
 			});
 		});

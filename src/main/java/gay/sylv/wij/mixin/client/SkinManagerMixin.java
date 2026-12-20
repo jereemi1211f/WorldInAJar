@@ -31,17 +31,20 @@ import java.util.Objects;
 
 @Mixin(SkinManager.class)
 abstract class SkinManagerMixin {
+	/**
+	 * 26.4 port: the skin lookup entry point is now {@code SkinManager#get(GameProfile)}.
+	 */
 	@ModifyVariable(
-			method = "getOrLoad",
+			method = "get",
 			at = @At("HEAD"),
 			argsOnly = true,
 			index = 1
 	)
 	private GameProfile getOrLoadTinySkin(GameProfile value) {
-		if (value.getId().version() == 3) {
+		if (value.id().version() == 3) {
 			Minecraft client = Minecraft.getInstance();
 			if (client.getCurrentServer() == null && !client.isLocalServer()) return value;
-			String playerName = value.getName();
+			String playerName = value.name();
 			if (client.isLocalServer()) {
 				Player player = Objects.requireNonNull(client.getSingleplayerServer()).getPlayerList().getPlayerByName(playerName);
 				if (player == null) return value;

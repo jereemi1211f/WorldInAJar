@@ -17,7 +17,6 @@
  */
 package gay.sylv.wij.impl.block.item;
 
-import dev.gegy.roles.api.PlayerRolesApi;
 import gay.sylv.wij.api.permissions.Permissions;
 import gay.sylv.wij.impl.block.Blocks;
 import gay.sylv.wij.impl.block.entity.WorldJarBlockEntity;
@@ -26,17 +25,21 @@ import gay.sylv.wij.impl.dimension.Dimensions;
 import gay.sylv.wij.impl.util.Constants;
 import gay.sylv.wij.impl.util.jar.JarEntry;
 import gay.sylv.wij.impl.util.jar.JarPlacer;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.level.storage.ValueOutput;
 
-import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 public class WorldJarBlockItem extends BlockItem {
 	public WorldJarBlockItem(Block block, Properties properties) {
@@ -44,9 +47,9 @@ public class WorldJarBlockItem extends BlockItem {
 	}
 	
 	@Override
-	public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltipComponents, TooltipFlag tooltipFlag) {
-		super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);
-		tooltipComponents.add(Component.translatable("tooltip.worldinajar.world_jar.id", stack.getOrDefault(Components.JAR_ENTRY_TYPE, new JarEntry(-1))));
+	public void appendHoverText(ItemStack stack, Item.TooltipContext context, TooltipDisplay display, Consumer<Component> tooltipAdder, TooltipFlag tooltipFlag) {
+		super.appendHoverText(stack, context, display, tooltipAdder, tooltipFlag);
+		tooltipAdder.accept(Component.translatable("tooltip.worldinajar.world_jar.id", stack.getOrDefault(Components.JAR_ENTRY_TYPE, new JarEntry(-1))));
 	}
 	
 	@Override
@@ -90,13 +93,12 @@ public class WorldJarBlockItem extends BlockItem {
 			return context;
 		}
 		
-		CompoundTag tag = new CompoundTag();
-		CompoundTag modTag = new CompoundTag();
+		TagValueOutput tag = TagValueOutput.createWithoutContext(ProblemReporter.DISCARDING);
+		ValueOutput modTag = tag.child(Constants.COMPAT_MOD_ID);
 		modTag.putInt("id", jarEntry.id());
 		if (context.getPlayer() != null && context.getPlayer().isCreative()) {
-			WorldJarBlockEntity.CONTAINER_LOCK.addToTag(tag);
+			WorldJarBlockEntity.getContainerLock().addToTag(tag);
 		}
-		tag.put(Constants.COMPAT_MOD_ID, modTag);
 		
 		BlockItem.setBlockEntityData(itemInHand, Blocks.WORLD_JAR.type(), tag);
 		return context;

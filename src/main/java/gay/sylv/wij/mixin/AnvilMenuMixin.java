@@ -19,7 +19,6 @@ package gay.sylv.wij.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import com.llamalad7.mixinextras.sugar.Local;
 import gay.sylv.wij.api.block.BarkType;
 import gay.sylv.wij.impl.item.Items;
 import net.minecraft.core.component.DataComponentType;
@@ -31,8 +30,10 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.inventory.*;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.Consumable;
 import net.minecraft.world.item.component.CustomModelData;
 import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -51,11 +52,10 @@ public abstract class AnvilMenuMixin extends ItemCombinerMenu {
 	@Final
 	private DataSlot cost;
 	@Unique
-	private static final FoodProperties WELL_DONE = new FoodProperties.Builder()
-			.alwaysEdible()
-			.nutrition(2)
-			.saturationModifier(0.5f)
-			.effect(new MobEffectInstance(MobEffects.HARM, 1, 0), 1.0f)
+	private static final FoodProperties WELL_DONE = new FoodProperties(2, 2.0f, true);
+	@Unique
+	private static final Consumable WELL_DONE_CONSUMABLE = Consumable.builder()
+			.onConsume(new ApplyStatusEffectsConsumeEffect(new MobEffectInstance(MobEffects.INSTANT_DAMAGE, 1, 0), 1.0f))
 			.build();
 	@Unique
 	private static final ItemLore WELL_DONE_LORE = new ItemLore(List.of(Component.translatable("worldinajar.lore.bark.well_done")));
@@ -64,8 +64,12 @@ public abstract class AnvilMenuMixin extends ItemCombinerMenu {
 	@Unique
 	private boolean wellDone = false;
 	
-	public AnvilMenuMixin(@Nullable MenuType<?> type, int containerId, Inventory playerInventory, ContainerLevelAccess access) {
-		super(type, containerId, playerInventory, access);
+	public AnvilMenuMixin(int containerId, Inventory playerInventory, ContainerLevelAccess access) {
+		super(MenuType.ANVIL, containerId, playerInventory, access, ItemCombinerMenuSlotDefinition.create()
+				.withSlot(0, 27, 47, stack -> true)
+				.withSlot(1, 76, 47, stack -> true, Slot.Section.SECOND_INPUT)
+				.withResultSlot(2, 134, 47)
+				.build());
 	}
 	
 	@SuppressWarnings("MixinExtrasOperationParameters")
@@ -80,27 +84,27 @@ public abstract class AnvilMenuMixin extends ItemCombinerMenu {
 	private <T> @Nullable T wellDone(ItemStack instance, DataComponentType<? super T> component, @Nullable T value, Operation<T> original) {
 		wellDone = value instanceof Component text && instance.is(Items.BARK.get(BarkType.SPRUCE)) && text.getString().toLowerCase(Locale.ROOT).equals("well done");
 		if (wellDone) {
-			instance.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(1));
+			instance.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(List.of(1.0f), List.of(), List.of(), List.of()));
 			instance.set(DataComponents.ITEM_NAME, WELL_DONE_NAME);
 			instance.set(DataComponents.LORE, WELL_DONE_LORE);
 			instance.set(DataComponents.FOOD, WELL_DONE);
+			instance.set(DataComponents.CONSUMABLE, WELL_DONE_CONSUMABLE);
 		}
 		return original.call(instance, component, value);
 	}
 	
-	@SuppressWarnings("UnresolvedLocalCapture")
-	@Inject(
+	@WrapOperation(
 			method = "createResult",
 			at = @At(
 					value = "INVOKE",
-					target = "Lnet/minecraft/world/inventory/ResultContainer;setItem(ILnet/minecraft/world/item/ItemStack;)V",
-					shift = At.Shift.BEFORE
+					target = "Lnet/minecraft/world/inventory/ResultContainer;setItem(ILnet/minecraft/world/item/ItemStack;)V"
 			)
 	)
-	private void beforeSetItem(CallbackInfo ci, @Local(ordinal = 1) ItemStack itemStack2) {
-		if (wellDone) {
-			itemStack2.remove(DataComponents.CUSTOM_NAME);
+	private void beforeSetItem(ResultContainer instance, int slot, ItemStack stack, Operation<Void> original) {
+		if (wellDone && !stack.isEmpty()) {
+			stack.remove(DataComponents.CUSTOM_NAME);
 			cost.set(1);
 		}
+		original.call(instance, slot, stack);
 	}
 }

@@ -22,7 +22,7 @@ import gay.sylv.wij.impl.block.Blocks;
 import gay.sylv.wij.impl.item.Items;
 import gay.sylv.wij.impl.util.Constants;
 import gay.sylv.wij.impl.util.Initializable;
-import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -71,6 +71,6 @@ public class CreativeModeTabs implements Initializable {
 	}
 	
 	private static CreativeModeTab register(String id, Function<CreativeModeTab.Builder, CreativeModeTab.Builder> builder) {
-		return Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, modId(id), builder.apply(FabricItemGroup.builder()).build());
+		return Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, modId(id), builder.apply(FabricCreativeModeTab.builder()).build());
 	}
 }

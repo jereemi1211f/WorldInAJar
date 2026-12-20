@@ -18,44 +18,19 @@
 package gay.sylv.wij.impl.item.tool.tier;
 
 import gay.sylv.wij.impl.block.tag.BlockTags;
-import gay.sylv.wij.impl.item.Items;
-import net.minecraft.tags.TagKey;
-import net.minecraft.world.item.Tier;
-import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.level.block.Block;
-import org.jetbrains.annotations.NotNull;
+import gay.sylv.wij.impl.item.tag.ItemTags;
+import net.minecraft.world.item.ToolMaterial;
 
-public final class BedrockTier implements Tier {
-	public static final Tier INSTANCE = new BedrockTier();
+public final class BedrockTier {
+	public static final ToolMaterial INSTANCE = new ToolMaterial(
+			BlockTags.INCORRECT_FOR_BEDROCK_TOOL,
+			// 2031 is the netherite tier uses in 1.21
+			2031 * 3,
+			10.0F,
+			3.5F,
+			10,
+			ItemTags.BEDROCK_TOOL_MATERIALS
+	);
 	
-	@Override
-	public int getUses() {
-		// 2031 is the netherite tier uses in 1.21
-		return 2031 * 3;
-	}
-	
-	@Override
-	public float getSpeed() {
-		return 10.0F;
-	}
-	
-	@Override
-	public float getAttackDamageBonus() {
-		return 3.5F;
-	}
-	
-	@Override
-	public @NotNull TagKey<Block> getIncorrectBlocksForDrops() {
-		return BlockTags.INCORRECT_FOR_BEDROCK_TOOL;
-	}
-	
-	@Override
-	public int getEnchantmentValue() {
-		return 10;
-	}
-	
-	@Override
-	public @NotNull Ingredient getRepairIngredient() {
-		return Ingredient.of(Items.BEDROCK_SHARD);
-	}
+	private BedrockTier() {}
 }

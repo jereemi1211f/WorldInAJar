@@ -17,11 +17,7 @@
  */
 package gay.sylv.wij.impl.client.block.entity.render;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexBuffer;
 import gay.sylv.wij.api.block.JarContainmentBlock;
 import gay.sylv.wij.impl.block.entity.WorldJarBlockEntity;
 import gay.sylv.wij.impl.block.tag.BlockTags;
@@ -29,48 +25,109 @@ import gay.sylv.wij.impl.client.render.JarInternalsRenderer;
 import gay.sylv.wij.impl.dimension.Dimensions;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.renderer.*;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.material.FluidState;
-import org.joml.Matrix4f;
-import org.joml.Matrix4fStack;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import java.util.WeakHashMap;
 
-// todo: rewrite this fuckass code
-public class WorldJarRenderer implements BlockEntityRenderer<WorldJarBlockEntity> {
+/**
+ * Renders the contents of a jar placed in the world.
+ * <p>
+ * 26.4 port: the old VBO-based builder was replaced by per-frame block submissions
+ * ({@link SubmitNodeCollector#submitMovingBlock}). The block list is cached per jar and rebuilt
+ * whenever {@link WorldJarBlockEntity#statesChanged} is set.
+ */
+@Environment(EnvType.CLIENT)
+public class WorldJarRenderer implements BlockEntityRenderer<WorldJarBlockEntity, WorldJarRenderer.WorldJarRenderState> {
 	private final BlockEntityRendererProvider.Context context;
-	// always reuse the same SectionBufferBuilderPack because it cannot be freed, so it's an instant memory leak.
-	private static final SectionBufferBuilderPack BYTE_BUFFER_BUILDERS = new SectionBufferBuilderPack();
-	private static final Map<RenderType, BufferBuilder> BUFFERS = new HashMap<>();
+	/**
+	 * Cache of the visible blocks of each jar, invalidated through {@link WorldJarBlockEntity#statesChanged}.
+	 */
+	private static final Map<WorldJarBlockEntity, List<BlockEntry>> BLOCK_CACHE = new WeakHashMap<>();
 	
 	public WorldJarRenderer(BlockEntityRendererProvider.Context context) {
 		this.context = context;
 	}
 	
 	@Override
-	public void render(
+	public WorldJarRenderState createRenderState() {
+		return new WorldJarRenderState();
+	}
+	
+	@Override
+	public void extractRenderState(
 			WorldJarBlockEntity jar,
+			WorldJarRenderState state,
 			float partialTick,
-			PoseStack poseStack,
-			MultiBufferSource bufferSource,
-			int packedLight,
-			int packedOverlay
+			Vec3 cameraPosition,
+			ModelFeatureRenderer.@Nullable CrumblingOverlay breakProgress
 	) {
+		BlockEntityRenderer.super.extractRenderState(jar, state, partialTick, cameraPosition, breakProgress);
+		state.blocks = Collections.emptyList();
+		state.renderRegion = null;
 		if (jar.getLevel() != null && jar.getLevel().dimension().equals(Dimensions.JAR)) return;
+		if (jar.renderChunkRegion == null) return;
+		
+		if (jar.statesChanged || !BLOCK_CACHE.containsKey(jar)) {
+			jar.statesChanged = false;
+			BLOCK_CACHE.put(jar, collectBlocks(jar));
+		}
+		
+		state.blocks = BLOCK_CACHE.getOrDefault(jar, Collections.emptyList());
+		state.renderRegion = jar.renderChunkRegion;
+		state.visualScale = jar.getVisualScale();
+	}
+	
+	private static List<BlockEntry> collectBlocks(WorldJarBlockEntity jar) {
+		List<BlockEntry> entries = new ArrayList<>();
+		jar.getChunkSections().forEach((pos, section) -> {
+			BlockPos origin = section.getOrigin();
+			for (int x = 0; x < 16; x++) {
+				for (int y = 0; y < 16; y++) {
+					for (int z = 0; z < 16; z++) {
+						BlockState state = section.getBlockState(x, y, z);
+						if (state.isAir()) continue;
+						if (state.getBlock() instanceof JarContainmentBlock containmentBlock && !containmentBlock.renderInJar())
+							continue; // Don't render jar container blocks.
+						if (state.is(BlockTags.NAUGHTY_BLOCKS)) continue;
+						if (state.getRenderShape() != RenderShape.MODEL) continue;
+						entries.add(new BlockEntry(origin.offset(x, y, z).immutable(), state));
+					}
+				}
+			}
+		});
+		return List.copyOf(entries);
+	}
+	
+	@Override
+	public void submit(
+			WorldJarRenderState state,
+			PoseStack poseStack,
+			SubmitNodeCollector submitNodeCollector,
+			CameraRenderState camera
+	) {
+		if (state.renderRegion == null || state.blocks.isEmpty()) return;
+		
 		poseStack.pushPose();
 		// prevent z-fighting
 		poseStack.scale(
-				jar.getVisualScale() - 0.001f,
-				jar.getVisualScale() - 0.001f,
-				jar.getVisualScale() - 0.001f
+				state.visualScale - 0.001f,
+				state.visualScale - 0.001f,
+				state.visualScale - 0.001f
 		);
 		poseStack.translate(
 				0.001f,
@@ -78,106 +135,26 @@ public class WorldJarRenderer implements BlockEntityRenderer<WorldJarBlockEntity
 				0.001f
 		);
 		
-		if (jar.statesChanged) {
-			jar.statesChanged = false;
-			buildJar(context, jar);
+		for (BlockEntry entry : state.blocks) {
+			BlockPos blockPos = entry.pos();
+			poseStack.pushPose();
+			poseStack.translate(blockPos.getX(), blockPos.getY(), blockPos.getZ());
+			JarInternalsRenderer.JarMovingBlockRenderState movingBlock = new JarInternalsRenderer.JarMovingBlockRenderState(state.renderRegion);
+			movingBlock.blockPos = blockPos;
+			movingBlock.randomSeedPos = blockPos;
+			movingBlock.blockState = entry.state();
+			submitNodeCollector.submitMovingBlock(poseStack, movingBlock, 0);
+			poseStack.popPose();
 		}
 		
-		renderJar(jar, poseStack);
 		poseStack.popPose();
 	}
 	
-	public static void renderJar(
-			WorldJarBlockEntity jar,
-			PoseStack poseStack
-	) {
-		for (RenderType renderType : RenderType.chunkBufferLayers()) {
-			renderType.setupRenderState();
-			ShaderInstance shader = RenderSystem.getShader();
-			Matrix4f frustumMatrix = poseStack.last().pose();
-			Matrix4fStack matrix4fStack = RenderSystem.getModelViewStack();
-			matrix4fStack.pushMatrix();
-			matrix4fStack.mul(frustumMatrix);
-			Matrix4f modelView = new Matrix4f(matrix4fStack);
-			
-			jar.getChunkSections().forEach((pos, section) -> {
-				if (section.isHasBuilt() && section.getRenderedTypes().contains(renderType)) {
-					VertexBuffer buffer = section.getVertexBuffers().get(renderType);
-					buffer.bind();
-					buffer.drawWithShader(modelView, RenderSystem.getProjectionMatrix(), shader);
-					VertexBuffer.unbind();
-				}
-			});
-			
-			matrix4fStack.popMatrix();
-			
-			renderType.clearRenderState();
-		}
-	}
+	public record BlockEntry(BlockPos pos, BlockState state) {}
 	
-	public static void buildJar(
-			BlockEntityRendererProvider.Context context,
-			WorldJarBlockEntity jar
-	) {
-		RandomSource randomSource = Objects.requireNonNull(jar.getLevel()).getRandom();
-		// The sections' PoseStack
-		PoseStack poseStack = new PoseStack();
-		
-		jar.getChunkSections().forEach((pos, section) -> {
-			BlockPos origin = section.getOrigin();
-			BlockPos offset = new BlockPos(15, 15, 15).offset(origin);
-			
-			section.getRenderedTypes().clear();
-			
-			for (BlockPos blockPos : BlockPos.betweenClosed(origin, offset)) {
-				BlockState state = jar.getBlockState(blockPos);
-				if (state.getBlock() instanceof JarContainmentBlock containmentBlock && !containmentBlock.renderInJar())
-					continue; // Don't render jar container blocks.
-				FluidState fluidState = state.getFluidState();
-				
-				if (state.is(BlockTags.NAUGHTY_BLOCKS)) continue;
-				
-				if (!fluidState.isEmpty()) {
-					RenderType renderType = ItemBlockRenderTypes.getRenderLayer(fluidState);
-					section.getRenderedTypes().add(renderType);
-					BufferBuilder bufferBuilder = getOrSetBufferBuilder(renderType);
-					
-					context.getBlockRenderDispatcher().renderLiquid(blockPos, jar.renderChunkRegion, bufferBuilder, state, fluidState);
-				}
-				
-				if (state.getRenderShape() == RenderShape.MODEL) {
-					RenderType renderType = ItemBlockRenderTypes.getChunkRenderType(state);
-					section.getRenderedTypes().add(renderType);
-					BufferBuilder bufferBuilder = getOrSetBufferBuilder(renderType);
-					
-					poseStack.pushPose();
-					poseStack.translate(
-							blockPos.getX(),
-							blockPos.getY(),
-							blockPos.getZ()
-					);
-					context.getBlockRenderDispatcher().renderBatched(state, blockPos, jar.renderChunkRegion, poseStack, bufferBuilder, true, randomSource);
-					poseStack.popPose();
-				}
-			}
-			
-			// end building and upload vertex buffers
-			for (RenderType renderType : section.getRenderedTypes()) {
-				VertexBuffer buffer = section.getVertexBuffers().get(renderType);
-				BufferBuilder bufferBuilder = BUFFERS.get(renderType);
-				MeshData renderedBuffer = bufferBuilder.build();
-				buffer.bind();
-				buffer.upload(renderedBuffer);
-				VertexBuffer.unbind();
-			}
-			
-			// flush buffers
-			BUFFERS.clear();
-			section.setHasBuilt(true);
-		});
-	}
-	
-	private static BufferBuilder getOrSetBufferBuilder(RenderType renderType) {
-		return JarInternalsRenderer.getOrSetBufferBuilder(renderType, BUFFERS, BYTE_BUFFER_BUILDERS);
+	public static class WorldJarRenderState extends BlockEntityRenderState {
+		public List<BlockEntry> blocks = Collections.emptyList();
+		public @Nullable BlockAndTintGetter renderRegion;
+		public float visualScale = 1.0f;
 	}
 }

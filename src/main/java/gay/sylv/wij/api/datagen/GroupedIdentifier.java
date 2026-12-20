@@ -18,7 +18,7 @@
 package gay.sylv.wij.api.datagen;
 
 import gay.sylv.wij.impl.util.Constants;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -50,39 +50,39 @@ public interface GroupedIdentifier {
 	String getPath();
 	
 	/**
-	 * Gets the proper {@link ResourceLocation} that this identifier belongs to.
+	 * Gets the proper {@link Identifier} that this identifier belongs to.
 	 * @param modId The ID of the mod that this identifier belongs to.
 	 * @param resourceType The type of resource. For example, {@code item} in {@code worldinajar:item/bark/minecraft/oak}.
-	 * @return the {@link ResourceLocation}.
+	 * @return the {@link Identifier}.
 	 */
-	default ResourceLocation getResourceIdentifier(String modId, @Nullable String resourceType) {
+	default Identifier getResourceIdentifier(String modId, @Nullable String resourceType) {
 		String prefix = resourceType != null ? resourceType + "/" : "";
-		return ResourceLocation.fromNamespaceAndPath(modId, String.format("%s%s/%s/%s", prefix, getGroup(), getNamespace(), getPath()));
+		return Identifier.fromNamespaceAndPath(modId, String.format("%s%s/%s/%s", prefix, getGroup(), getNamespace(), getPath()));
 	}
 	
 	/**
-	 * Gets the proper {@link ResourceLocation} that this identifier belongs to.
+	 * Gets the proper {@link Identifier} that this identifier belongs to.
 	 * @param resourceType The type of resource. For example, {@code item} in {@code worldinajar:item/bark/minecraft/oak}.
-	 * @return the {@link ResourceLocation}.
+	 * @return the {@link Identifier}.
 	 */
-	default ResourceLocation getResourceIdentifier(@Nullable String resourceType) {
+	default Identifier getResourceIdentifier(@Nullable String resourceType) {
 		return getResourceIdentifier(getModId(), resourceType);
 	}
 	
 	/**
-	 * Gets the proper {@link ResourceLocation} that this identifier belongs to.
+	 * Gets the proper {@link Identifier} that this identifier belongs to.
 	 * @param modId The ID of the mod that this identifier belongs to.
-	 * @return the {@link ResourceLocation}.
+	 * @return the {@link Identifier}.
 	 */
-	default ResourceLocation getIdentifier(String modId) {
+	default Identifier getIdentifier(String modId) {
 		return getResourceIdentifier(modId, null);
 	}
 	
 	/**
-	 * Gets the proper {@link ResourceLocation} that this identifier belongs to.
-	 * @return the {@link ResourceLocation}.
+	 * Gets the proper {@link Identifier} that this identifier belongs to.
+	 * @return the {@link Identifier}.
 	 */
-	default ResourceLocation getIdentifier() {
+	default Identifier getIdentifier() {
 		return getIdentifier(getModId());
 	}
 }

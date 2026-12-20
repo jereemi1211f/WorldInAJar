@@ -38,7 +38,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.PalettedContainer;
-import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Iterator;
@@ -58,7 +58,7 @@ public final class ServerPackets implements Initializable {
 		ServerPlayerEventsExtra.AFTER_SPAWN.register((connection, player, cookie) -> {
 			if (player.level().dimension().equals(Dimensions.JAR)) {
 				((PlayerWithEnteredJar) player).worldinajar$getJarLocation().ifPresent(jarLocation -> {
-					ServerLevel level = player.server.getLevel(jarLocation.dimension());
+					ServerLevel level = player.level().getServer().getLevel(jarLocation.dimension());
 					assert level != null;
 					Optional<WorldJarBlockEntity> optionalJar = level.getBlockEntity(jarLocation.blockPos(), Blocks.WORLD_JAR.type());
 					if (optionalJar.isEmpty()) return;
@@ -87,7 +87,7 @@ public final class ServerPackets implements Initializable {
 						1.0f,
 						1.0f
 				);
-				context.player().displayClientMessage(Component.translatable("container.isLocked", "World Jar"), true);
+				context.player().sendSystemMessage(Component.translatable("container.isLocked", "World Jar"));
 				return;
 			}
 			
@@ -100,8 +100,8 @@ public final class ServerPackets implements Initializable {
 			context.responseSender().sendPacket(createExternalChunkUpdate(level, jar));
 			
 			ServerLevel targetLevel = Objects.requireNonNull(server.getLevel(Dimensions.JAR));
-			DimensionTransition transition = new DimensionTransition(targetLevel, Vec3.atCenterOf(jar.getInternalSpawnPos()), Vec3.ZERO, 0.0f, 0.0f, DimensionTransition.DO_NOTHING);
-			player.changeDimension(transition);
+			TeleportTransition transition = new TeleportTransition(targetLevel, Vec3.atCenterOf(jar.getInternalSpawnPos()), Vec3.ZERO, 0.0f, 0.0f, TeleportTransition.DO_NOTHING);
+			player.teleport(transition);
 		});
 		ServerPlayNetworking.registerGlobalReceiver(JarLoadedPayload.TYPE, (payload, context) -> {
 			Networking.JarLocation jarLocation = payload.jarLocation();

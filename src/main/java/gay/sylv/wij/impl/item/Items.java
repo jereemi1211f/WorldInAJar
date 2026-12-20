@@ -22,8 +22,9 @@ import gay.sylv.wij.impl.item.tool.tier.BedrockTier;
 import gay.sylv.wij.impl.util.Initializable;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.PickaxeItem;
 import net.minecraft.world.item.Rarity;
 import org.jetbrains.annotations.NotNull;
 
@@ -46,10 +47,10 @@ public final class Items implements Initializable {
 		BEDROCK_PICKAXE = register(
 				"bedrock_pickaxe",
 				new BedrockPickaxeItem(
-						BedrockTier.INSTANCE,
 						new Item.Properties()
 								.rarity(Rarity.UNCOMMON)
-								.attributes(PickaxeItem.createAttributes(BedrockTier.INSTANCE, 1.0F, -2.8F))
+								.pickaxe(BedrockTier.INSTANCE, 1.0F, -2.8F)
+								.setId(itemKey("bedrock_pickaxe"))
 				)
 		);
 		
@@ -59,11 +60,16 @@ public final class Items implements Initializable {
 						new Item.Properties()
 								.fireResistant()
 								.rarity(Rarity.UNCOMMON)
+								.setId(itemKey("bedrock_shard"))
 				)
 		);
 	}
 	
+	private static ResourceKey<Item> itemKey(@NotNull String id) {
+		return ResourceKey.create(Registries.ITEM, modId(id));
+	}
+	
 	private static <I extends Item> I register(@NotNull String id, I item) {
-		return Registry.register(BuiltInRegistries.ITEM, modId(id), item);
+		return Registry.register(BuiltInRegistries.ITEM, itemKey(id), item);
 	}
 }

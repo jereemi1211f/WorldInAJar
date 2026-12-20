@@ -13,7 +13,7 @@
     },
     "has_the_recipe": {
       "conditions": {
-        "recipe": "worldinajar:cork_block"
+        "recipes": "worldinajar:cork_block"
       },
       "trigger": "minecraft:recipe_unlocked"
     }

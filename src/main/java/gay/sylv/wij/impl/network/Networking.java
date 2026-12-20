@@ -129,10 +129,10 @@ public final class Networking implements Initializable {
 	}
 	
 	private static <T extends CustomPacketPayload> void s2c(CustomPacketPayload.Type<T> type, StreamCodec<RegistryFriendlyByteBuf, T> codec) {
-		PayloadTypeRegistry.playS2C().register(type, codec);
+		PayloadTypeRegistry.clientboundPlay().register(type, codec);
 	}
 	
 	private static <T extends CustomPacketPayload> void c2s(CustomPacketPayload.Type<T> type, StreamCodec<RegistryFriendlyByteBuf, T> codec) {
-		PayloadTypeRegistry.playC2S().register(type, codec);
+		PayloadTypeRegistry.serverboundPlay().register(type, codec);
 	}
 }

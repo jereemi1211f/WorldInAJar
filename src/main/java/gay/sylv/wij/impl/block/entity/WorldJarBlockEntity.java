@@ -18,12 +18,6 @@
 package gay.sylv.wij.impl.block.entity;
 
 import com.mojang.authlib.GameProfile;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexBuffer;
-import com.mojang.serialization.MapCodec;
 import gay.sylv.wij.api.block.JarContainmentBlock;
 import gay.sylv.wij.api.block.WorldJar;
 import gay.sylv.wij.impl.Main;
@@ -54,10 +48,12 @@ import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.*;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
-import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.advancements.predicates.DataComponentMatchers;
+import net.minecraft.advancements.predicates.ItemPredicate;
+import net.minecraft.advancements.predicates.MinMaxBounds;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.SectionPos;
@@ -66,18 +62,18 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.LockCode;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ChunkPos;
@@ -91,15 +87,15 @@ import net.minecraft.world.level.chunk.LightChunk;
 import net.minecraft.world.level.chunk.LightChunkGetter;
 import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.material.FluidState;
-import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.portal.TeleportTransition;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Matrix4fStack;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -112,7 +108,6 @@ public class WorldJarBlockEntity extends BaseContainerBlockEntity implements Lig
 	private static final BlockPos DEFAULT_SPAWN_POS = new BlockPos(0, -64, 0);
 	
 	public static final WeakReferenceList<WorldJarBlockEntity> INSTANCES = new WeakReferenceList<>();
-	public static final LockCode CONTAINER_LOCK = new LockCode("glowcase");
 	
 	/**
 	 * {@link JarLevelChunkSection}s that are loaded in the {@link WorldJarBlockEntity}.
@@ -165,12 +160,24 @@ public class WorldJarBlockEntity extends BaseContainerBlockEntity implements Lig
 		return scale;
 	}
 	
+	public static LockCode getContainerLock() {
+		return BuiltInRegistries.ITEM.getOptional(Identifier.fromNamespaceAndPath("glowcase", "lock"))
+				.map(lockItem -> new LockCode(ItemPredicate.Builder.item()
+						.of(HolderSet.direct(lockItem.builtInRegistryHolder()))
+						.build()))
+				.orElseGet(() -> new LockCode(new ItemPredicate(
+						Optional.of(HolderSet.empty()),
+						MinMaxBounds.Ints.ANY,
+						DataComponentMatchers.ANY
+				)));
+	}
+	
 	public boolean isLocked() {
 		return ((Accessor_BaseContainerBlockEntity) this).getLockKey() != LockCode.NO_LOCK;
 	}
 	
 	public void setLocked(boolean locked) {
-		((Accessor_BaseContainerBlockEntity) this).setLockKey(locked ? CONTAINER_LOCK : LockCode.NO_LOCK);
+		((Accessor_BaseContainerBlockEntity) this).setLockKey(locked ? getContainerLock() : LockCode.NO_LOCK);
 	}
 	
 	/**
@@ -256,7 +263,7 @@ public class WorldJarBlockEntity extends BaseContainerBlockEntity implements Lig
 					
 					// put chunk
 					chunkSections.put(sectionPos.asLong(), chunkSection);
-					chunks.put(chunkPos.toLong(), chunk);
+					chunks.put(chunkPos.pack(), chunk);
 				}
 			}
 		}
@@ -287,33 +294,32 @@ public class WorldJarBlockEntity extends BaseContainerBlockEntity implements Lig
 	}
 	
 	public LightChunk getChunk(int chunkX, int chunkZ) {
-		long chunkPos = ChunkPos.asLong(chunkX, chunkZ);
+		long chunkPos = ChunkPos.pack(chunkX, chunkZ);
 		return chunks.get(chunkPos);
 	}
 	
 	@Override
-	protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-		super.loadAdditional(tag, registries);
+	protected void loadAdditional(ValueInput input) {
+		super.loadAdditional(input);
 		loadedNotPlaced = true;
-		CompoundTag modTag = tag.getCompound(Constants.COMPAT_MOD_ID);
-		scale = modTag.getInt("scale");
-		jarEntry = new JarEntry(modTag.getInt("id"));
+		ValueInput modInput = input.childOrEmpty(Constants.COMPAT_MOD_ID);
+		scale = modInput.getIntOr("scale", DEFAULT_SCALE);
+		jarEntry = new JarEntry(modInput.getIntOr("id", -1));
 		internalSpawnPos = jarEntry.chunkPos().getWorldPosition().above();
-		targetJarLocation = Networking.JarLocation.CODEC.parse(NbtOps.INSTANCE, modTag.get("target_jar_location")).result().orElse(null);
+		targetJarLocation = modInput.read("target_jar_location", Networking.JarLocation.CODEC).orElse(null);
 	}
 	
 	@Override
-	protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-		super.saveAdditional(tag, registries);
-		CompoundTag modTag = new CompoundTag();
-		if (scale != 0) modTag.putInt("scale", scale);
-		modTag.putInt("id", jarEntry.id());
-		if (targetJarLocation != null) Networking.JarLocation.CODEC.encodeStart(NbtOps.INSTANCE, targetJarLocation).result().ifPresent(target -> modTag.put("target_jar_location", target));
-		tag.put(Constants.COMPAT_MOD_ID, modTag);
+	protected void saveAdditional(ValueOutput output) {
+		super.saveAdditional(output);
+		ValueOutput modOutput = output.child(Constants.COMPAT_MOD_ID);
+		if (scale != 0) modOutput.putInt("scale", scale);
+		modOutput.putInt("id", jarEntry.id());
+		if (targetJarLocation != null) modOutput.store("target_jar_location", Networking.JarLocation.CODEC, targetJarLocation);
 	}
 	
 	@Override
-	protected void applyImplicitComponents(DataComponentInput componentInput) {
+	protected void applyImplicitComponents(DataComponentGetter componentInput) {
 		LockCode lockKey = ((Accessor_BaseContainerBlockEntity) this).getLockKey();
 		super.applyImplicitComponents(componentInput);
 		((Accessor_BaseContainerBlockEntity) this).setLockKey(lockKey);
@@ -354,7 +360,7 @@ public class WorldJarBlockEntity extends BaseContainerBlockEntity implements Lig
 	public void setLevel(Level level) {
 		super.setLevel(level);
 		if (level.dimension() == Dimensions.JAR) return;
-		if (level.isClientSide) {
+		if (level.isClientSide()) {
 			JarLevelLightEngine lightEngine = new JarLevelLightEngine(this, true, true);
 			renderChunkRegion = new JarRenderChunkRegion(this, lightEngine);
 			ClientPlayNetworking.send(new JarLoadedPayload(getJarLocation()));
@@ -386,7 +392,7 @@ public class WorldJarBlockEntity extends BaseContainerBlockEntity implements Lig
 			// put chunk
 			JarLevelChunkSection chunkSection = chunkSections.get(sectionPos.asLong());
 			ChunkPos chunkPos = new ChunkPos(sectionPos.getX(), sectionPos.getZ());
-			JarChunk chunk = chunks.get(chunkPos.toLong());
+			JarChunk chunk = chunks.get(chunkPos.pack());
 			
 			// remap block states
 			if (chunkSection == null) {
@@ -396,7 +402,7 @@ public class WorldJarBlockEntity extends BaseContainerBlockEntity implements Lig
 			}
 			
 			chunkSections.put(sectionPos.asLong(), chunkSection);
-			chunks.put(chunkPos.toLong(), chunk);
+			chunks.put(chunkPos.pack(), chunk);
 			
 			statesChanged = true;
 		});
@@ -449,7 +455,7 @@ public class WorldJarBlockEntity extends BaseContainerBlockEntity implements Lig
 	}
 	
 	public @NotNull Vec3 getCenterPos() {
-		return getInternalPos().getCenter().add(scale / 2.0d, scale / 2.0d, scale / 2.0d);
+		return Vec3.atCenterOf(getInternalPos()).add(scale / 2.0d, scale / 2.0d, scale / 2.0d);
 	}
 	
 	@Override
@@ -467,19 +473,12 @@ public class WorldJarBlockEntity extends BaseContainerBlockEntity implements Lig
 	}
 	
 	public static class WorldJarBlock extends BaseEntityBlock {
-		private static final MapCodec<WorldJarBlock> CODEC = simpleCodec(WorldJarBlock::new);
-		
 		public WorldJarBlock(Properties properties) {
 			super(properties);
 			PlayerBlockBreakEvents.BEFORE.register((Level level, Player player, BlockPos pos, BlockState state, @Nullable BlockEntity blockEntity) -> {
 				// Prevent breaking/destruction in jar dimension
 				return !(level.dimension().equals(Dimensions.JAR) && state.is(Blocks.WORLD_JAR.block()));
 			});
-		}
-		
-		@Override
-		protected @NotNull MapCodec<? extends BaseEntityBlock> codec() {
-			return CODEC;
 		}
 		
 		@Nullable
@@ -519,9 +518,9 @@ public class WorldJarBlockEntity extends BaseContainerBlockEntity implements Lig
 		}
 		
 		@Override
-		protected @NotNull ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
-			if (BuiltInRegistries.ITEM.getKey(stack.getItem()).equals(ResourceLocation.fromNamespaceAndPath("glowcase", "lock")) && player.isCreative()) {
-				return ItemInteractionResult.CONSUME;
+		protected @NotNull InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+			if (BuiltInRegistries.ITEM.getKey(stack.getItem()).equals(Identifier.fromNamespaceAndPath("glowcase", "lock")) && player.isCreative()) {
+				return InteractionResult.CONSUME;
 			} else {
 				return super.useItemOn(stack, state, level, pos, player, hand, hitResult);
 			}
@@ -549,8 +548,8 @@ public class WorldJarBlockEntity extends BaseContainerBlockEntity implements Lig
 			Main.removeFakePlayer((ServerLevel) level, (ServerPlayer) player);
 			
 			ServerLevel returnLevel = server.getLevel(returnDim);
-			DimensionTransition transition = new DimensionTransition(returnLevel, returnPos, Vec3.ZERO, 0.0f, 0.0f, DimensionTransition.DO_NOTHING);
-			player.changeDimension(transition);
+			TeleportTransition transition = new TeleportTransition(returnLevel, returnPos, Vec3.ZERO, 0.0f, 0.0f, TeleportTransition.DO_NOTHING);
+			((ServerPlayer) player).teleport(transition);
 			return InteractionResult.SUCCESS;
 		}
 	}

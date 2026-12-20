@@ -23,7 +23,7 @@
     },
     "has_the_recipe": {
       "conditions": {
-        "recipe": "worldinajar:bedrock_pickaxe"
+        "recipes": "worldinajar:bedrock_pickaxe"
       },
       "trigger": "minecraft:recipe_unlocked"
     }

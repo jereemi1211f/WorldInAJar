@@ -53,7 +53,7 @@ public final class JarPlacer {
 	private JarEntries getJarEntries() {
 		return Objects.requireNonNull(server.getLevel(Dimensions.JAR), "Jar dimension must exist.")
 				.getDataStorage()
-				.computeIfAbsent(JarEntries.factory(), JarEntries.FILE_NAME);
+				.computeIfAbsent(JarEntries.TYPE);
 	}
 	
 	@NotNull
@@ -88,12 +88,12 @@ public final class JarPlacer {
 	public void placeJar(JarEntry jarEntry) {
 		ServerLevel level = Objects.requireNonNull(server.getLevel(Dimensions.JAR), "Jar dimension must exist.");
 		if (!jarExists(jarEntry, level)) {
-			StructureTemplateManager structureManager = level.getStructureManager();
+			StructureTemplateManager structureManager = level.getStructureTemplateManager();
 			for (int x = 0; x < 2; x++) {
 				for (int y = 0; y < 2; y++) {
 					for (int z = 0; z < 2; z++) {
 						StructureTemplate structureTemplate = structureManager.get(modId("jar-" + x + "-" + y + "-" + z)).orElseThrow();
-						if (!structureTemplate.placeInWorld(level, jarEntry.chunkPos().getWorldPosition().offset(-1, -1, -1).offset(x * 48, y * 48, z * 48), BlockPos.ZERO, new StructurePlaceSettings(), level.random, 1 | 2)) {
+						if (!structureTemplate.placeInWorld(level, jarEntry.chunkPos().getWorldPosition().offset(-1, -1, -1).offset(x * 48, y * 48, z * 48), BlockPos.ZERO, new StructurePlaceSettings(), level.getRandom(), 1 | 2)) {
 							LOGGER.error("Failed to place jar in jar dimension!");
 						}
 					}

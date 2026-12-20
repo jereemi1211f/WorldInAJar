@@ -42,10 +42,10 @@ abstract class PlayerListMixin {
 	
 	@WrapOperation(
 			method = "getPlayerByName",
-			at = @At(value = "INVOKE", target = "Lcom/mojang/authlib/GameProfile;getName()Ljava/lang/String;")
+			at = @At(value = "INVOKE", target = "Lcom/mojang/authlib/GameProfile;name()Ljava/lang/String;")
 	)
 	private String ignoreFakePlayer(GameProfile instance, Operation<String> original) {
-		if (instance.getId().version() != 3) {
+		if (instance.id().version() != 3) {
 			return original.call(instance);
 		} else {
 			return ""; // an impossible name, so it's never equal

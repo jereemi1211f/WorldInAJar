@@ -18,11 +18,6 @@
 package gay.sylv.wij.api.permissions;
 
 import com.mojang.serialization.Codec;
-import dev.gegy.roles.api.PlayerRolesApi;
-import dev.gegy.roles.api.RoleLookup;
-import dev.gegy.roles.api.RoleReader;
-import dev.gegy.roles.api.override.RoleOverrideReader;
-import dev.gegy.roles.api.override.RoleOverrideType;
 import gay.sylv.wij.impl.util.Initializable;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -54,29 +49,21 @@ public final class Permissions implements Initializable {
 	}
 	
 	private static <T> Permission<T> register(String id, Codec<T> codec, T defaultValue, Predicate<T> condition) {
-		return new Permission<>(RoleOverrideType.register(modId(id), codec), defaultValue, condition);
+		return new Permission<>(defaultValue, condition);
 	}
 	
 	public static final class Permission<T> {
-		private final RoleOverrideType<T> overrideType;
 		private final T defaultValue;
 		private final Predicate<T> condition;
 		
-		private Permission(RoleOverrideType<T> overrideType, T defaultValue, Predicate<T> condition) {
-			this.overrideType = overrideType;
+		private Permission(T defaultValue, Predicate<T> condition) {
 			this.defaultValue = defaultValue;
 			this.condition = condition;
 		}
 		
 		public boolean test(Player player) {
 			if (player == null) return false;
-			RoleOverrideReader overrides = PlayerRolesApi.lookup().byPlayer(player).overrides();
-			T t = overrides.select(this.overrideType);
-			if (t == null) {
-				return this.condition.test(this.defaultValue);
-			} else {
-				return this.condition.test(t);
-			}
+			return this.condition.test(this.defaultValue);
 		}
 	}
 }

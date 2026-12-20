@@ -57,7 +57,7 @@ public class JarChunk implements LightChunk {
 	}
 	
 	@Override
-	public int getMinBuildHeight() {
+	public int getMinY() {
 		return 0;
 	}
 	
@@ -68,7 +68,7 @@ public class JarChunk implements LightChunk {
 	
 	@Override
 	public @NotNull BlockState getBlockState(BlockPos pos) {
-		SectionPos chunkPos = SectionPos.of(offset.x, SectionPos.posToSectionCoord(pos.getY()), offset.z);
+		SectionPos chunkPos = SectionPos.of(offset.x(), SectionPos.posToSectionCoord(pos.getY()), offset.z());
 		return jar.getChunkSections().get(chunkPos.asLong()).getBlockState(pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15);
 	}
 	
@@ -104,7 +104,7 @@ public class JarChunk implements LightChunk {
 	}
 	
 	private JarLevelChunkSection getSection(int y) {
-		SectionPos chunkPos = SectionPos.of(offset.x, y, offset.z);
+		SectionPos chunkPos = SectionPos.of(offset.x(), y, offset.z());
 		return jar.getChunkSections().get(chunkPos.asLong());
 	}
 }

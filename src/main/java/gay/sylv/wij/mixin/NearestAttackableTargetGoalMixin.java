@@ -28,7 +28,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public class NearestAttackableTargetGoalMixin {
 	@WrapWithCondition(
 			method = "findTarget",
-			at = @At(value = "INVOKE_ASSIGN", target = "Lnet/minecraft/world/level/Level;getNearestPlayer(Lnet/minecraft/world/entity/ai/targeting/TargetingConditions;Lnet/minecraft/world/entity/LivingEntity;DDD)Lnet/minecraft/world/entity/player/Player;")
+			at = @At(value = "INVOKE_ASSIGN", target = "Lnet/minecraft/server/level/ServerLevel;getNearestPlayer(Lnet/minecraft/world/entity/ai/targeting/TargetingConditions;Lnet/minecraft/world/entity/LivingEntity;DDD)Lnet/minecraft/world/entity/player/Player;")
 	)
 	private boolean cancelFindingFakePlayers(NearestAttackableTargetGoal instance, LivingEntity value) {
 		return !(value instanceof FakePlayer);

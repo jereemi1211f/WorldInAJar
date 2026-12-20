@@ -17,8 +17,7 @@
  */
 package gay.sylv.wij.impl.client.render;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.*;
+import com.mojang.blaze3d.vertex.PoseStack;
 import gay.sylv.wij.impl.block.tag.BlockTags;
 import gay.sylv.wij.impl.dimension.Dimensions;
 import gay.sylv.wij.impl.duck.RendererWithExternalBlockStates;
@@ -26,17 +25,16 @@ import gay.sylv.wij.impl.util.Initializable;
 import gay.sylv.wij.impl.util.Instantiation;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
-import net.minecraft.client.Camera;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.color.block.BlockTintCache;
-import net.minecraft.client.renderer.*;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import net.minecraft.client.renderer.BiomeColors;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.MovingBlockRenderState;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RenderShape;
@@ -48,35 +46,38 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Matrix4fStack;
 
-import java.util.*;
-import java.util.stream.Collectors;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * Renders the inside of a jar dimension (i.e. the outside world displayed inward).
+ * <p>
+ * 26.4 port: the old VBO-based immediate renderer no longer exists. Blocks are instead submitted
+ * per-frame through {@link SubmitNodeCollector#submitMovingBlock} during {@code COLLECT_SUBMITS}.
  */
 @Environment(EnvType.CLIENT)
 public final class JarInternalsRenderer implements Initializable, BlockAndTintGetter, RendererWithExternalBlockStates {
 	public static final JarInternalsRenderer INSTANCE = new JarInternalsRenderer();
-	// always reuse the same SectionBufferBuilderPack because it cannot be freed, so it's an instant memory leak.
-	private static final SectionBufferBuilderPack BYTE_BUFFER_BUILDERS = new SectionBufferBuilderPack();
-	private static final Map<RenderType, BufferBuilder> BUFFERS = new HashMap<>();
+	private static final BlockPos CENTER = new BlockPos(8, 8, 8);
 	/**
 	 * A cache of biome colors for calculating biome color.
 	 */
-	private final Map<ColorResolver, BlockTintCache> tintCache = JarRenderChunkRegion.createTintCache(BiomeColors.GRASS_COLOR_RESOLVER, BiomeColors.FOLIAGE_COLOR_RESOLVER, BiomeColors.WATER_COLOR_RESOLVER);
+	private final Map<ColorResolver, BlockTintCache> tintCache = JarRenderChunkRegion.createTintCache(
+			BiomeColors.GRASS_COLOR_RESOLVER,
+			BiomeColors.FOLIAGE_COLOR_RESOLVER,
+			BiomeColors.DRY_FOLIAGE_COLOR_RESOLVER,
+			BiomeColors.WATER_COLOR_RESOLVER
+	);
 	private PalettedContainer<BlockState> externalBlockStateContainer = Instantiation.blockStatePalettedContainer();
-	private final Map<RenderType, VertexBuffer> vertexBuffers = RenderType.chunkBufferLayers().stream()
-			.collect(
-					Collectors.toMap(
-							key -> key,
-							renderType -> new VertexBuffer(VertexBuffer.Usage.STATIC)
-					)
-			);
-	private final Set<RenderType> renderedTypes = new HashSet<>();
-	private Vec3 jarCenter = new Vec3(0.0D, 0.0D, 0.0D);
+	/**
+	 * Cached list of blocks to submit, rebuilt when {@link #rebuild} is set.
+	 */
+	private @Nullable List<JarInternalsRenderer.BlockEntry> cachedBlocks;
+	private Vec3 jarCenter = Vec3.ZERO;
 	
 	private boolean rebuild = false;
 	
@@ -84,135 +85,66 @@ public final class JarInternalsRenderer implements Initializable, BlockAndTintGe
 	
 	@Override
 	public void initialize() {
-		WorldRenderEvents.BEFORE_ENTITIES.register(JarInternalsRenderer::buildAndRenderExternal);
+		LevelRenderEvents.COLLECT_SUBMITS.register(JarInternalsRenderer::collectSubmits);
 	}
 	
-	private static void buildAndRenderExternal(WorldRenderContext context) {
+	private static void collectSubmits(LevelSubmitContext context) {
 		Minecraft client = Minecraft.getInstance();
+		if (client.player == null || client.level == null) return;
+		if (!client.player.level().dimension().equals(Dimensions.JAR)) return;
 		
-		if (client.player != null && client.player.level().dimension().equals(Dimensions.JAR)) {
-			// Build external chunk
-			BlockRenderDispatcher blockRenderer = client.getBlockRenderer();
-			if (INSTANCE.rebuild) {
-				INSTANCE.rebuild = false;
-				buildExternal(client, blockRenderer, INSTANCE.externalBlockStateContainer);
-			}
-			
-			Camera camera = context.camera();
-			// Render external chunk
-			renderExternal(context, camera, INSTANCE.worldinajar$getCenterOfJar(), new PoseStack());
+		if (INSTANCE.rebuild || INSTANCE.cachedBlocks == null) {
+			INSTANCE.rebuild = false;
+			INSTANCE.rebuildCache();
 		}
-	}
-	
-	private static void renderExternal(
-			WorldRenderContext context,
-			Camera camera,
-			Vec3 jarCenter,
-			PoseStack poseStack
-	) {
+		
+		List<BlockEntry> blocks = INSTANCE.cachedBlocks;
+		if (blocks == null || blocks.isEmpty()) return;
+		
+		Vec3 cameraPos = context.levelState().cameraRenderState != null ? context.levelState().cameraRenderState.pos : null;
+		if (cameraPos == null) return;
+		
+		PoseStack poseStack = context.poseStack();
+		SubmitNodeCollector collector = context.submitNodeCollector();
+		
 		poseStack.pushPose();
-		Vec3 distCenterToCamera = jarCenter.subtract(camera.getPosition());
+		Vec3 distCenterToCamera = INSTANCE.worldinajar$getCenterOfJar().subtract(cameraPos);
 		poseStack.translate(distCenterToCamera.x, distCenterToCamera.y, distCenterToCamera.z);
 		poseStack.scale(64.0f, 64.0f, 64.0f);
 		poseStack.scale(1.0f + 0.05f, 1.0f + 0.05f, 1.0f + 0.05f); // prevent terrain from clipping inside the jar
 		poseStack.translate(-8.5f, -8.5f, -8.5f); // translate to the jar's location
 		
-		for (RenderType renderType : INSTANCE.renderedTypes) {
-			renderType.setupRenderState();
-			ShaderInstance shader = RenderSystem.getShader();
-			Matrix4f frustumMatrix = poseStack.last().pose();
-			Matrix4fStack matrix4fStack = RenderSystem.getModelViewStack();
-			matrix4fStack.pushMatrix();
-			matrix4fStack.mul(context.positionMatrix());
-			matrix4fStack.mul(frustumMatrix);
-			RenderSystem.applyModelViewMatrix();
-			
-			VertexBuffer buffer = INSTANCE.vertexBuffers.get(renderType);
-			buffer.bind();
-			buffer.drawWithShader(RenderSystem.getModelViewMatrix(), RenderSystem.getProjectionMatrix(), shader);
-			VertexBuffer.unbind();
-			
-			matrix4fStack.popMatrix();
-			
-			renderType.clearRenderState();
+		for (BlockEntry entry : blocks) {
+			BlockPos blockPos = entry.pos();
+			poseStack.pushPose();
+			poseStack.translate(blockPos.getX(), blockPos.getY(), blockPos.getZ());
+			JarMovingBlockRenderState movingBlock = new JarMovingBlockRenderState(INSTANCE);
+			movingBlock.blockPos = blockPos;
+			movingBlock.randomSeedPos = blockPos;
+			movingBlock.blockState = entry.state();
+			collector.submitMovingBlock(poseStack, movingBlock, 0);
+			poseStack.popPose();
 		}
 		
 		poseStack.popPose();
 	}
 	
-	private static void buildExternal(
-			Minecraft client,
-			BlockRenderDispatcher blockRenderer,
-			PalettedContainer<BlockState> externalBlockStateContainer
-	) {
-		RandomSource randomSource = Objects.requireNonNull(client.level, "Cannot build jar internals when Minecraft#level == null.").getRandom();
-		BlockPos origin = new BlockPos(0, 0, 0);
-		BlockPos offset = new BlockPos(15, 15, 15);
-		BlockPos center = new BlockPos(8, 8, 8);
-		// The section's PoseStack
-		PoseStack poseStack = new PoseStack();
-		
-		INSTANCE.renderedTypes.clear();
-		
-		// Build the section (excluding the jar model)
-		for (BlockPos blockPos : BlockPos.betweenClosed(origin, offset)) {
-			if (blockPos.equals(center)) continue;
-			BlockState state = externalBlockStateContainer.get(blockPos.getX(), blockPos.getY(), blockPos.getZ());
-			FluidState fluidState = state.getFluidState();
-			
-			if (state.is(BlockTags.NAUGHTY_BLOCKS)) continue;
-			
-			if (!fluidState.isEmpty()) {
-				RenderType renderType = ItemBlockRenderTypes.getRenderLayer(fluidState);
-				INSTANCE.renderedTypes.add(renderType);
-				BufferBuilder bufferBuilder = getOrSetBufferBuilder(renderType);
-				
-				blockRenderer.renderLiquid(blockPos, INSTANCE, bufferBuilder, state, fluidState);
-			}
-			
-			if (state.getRenderShape() == RenderShape.MODEL) {
-				RenderType renderType = ItemBlockRenderTypes.getChunkRenderType(state);
-				INSTANCE.renderedTypes.add(renderType);
-				BufferBuilder bufferBuilder = getOrSetBufferBuilder(renderType);
-				
-				poseStack.pushPose();
-				poseStack.translate(
-						blockPos.getX(),
-						blockPos.getY(),
-						blockPos.getZ()
-				);
-				blockRenderer.renderBatched(state, blockPos, INSTANCE, poseStack, bufferBuilder, true, randomSource);
-				poseStack.popPose();
+	private void rebuildCache() {
+		List<BlockEntry> entries = new ArrayList<>();
+		for (int x = 0; x < 16; x++) {
+			for (int y = 0; y < 16; y++) {
+				for (int z = 0; z < 16; z++) {
+					BlockPos blockPos = new BlockPos(x, y, z);
+					if (blockPos.equals(CENTER)) continue;
+					BlockState state = externalBlockStateContainer.get(x, y, z);
+					if (state.isAir()) continue;
+					if (state.is(BlockTags.NAUGHTY_BLOCKS)) continue;
+					if (state.getRenderShape() != RenderShape.MODEL) continue;
+					entries.add(new BlockEntry(blockPos.immutable(), state));
+				}
 			}
 		}
-		
-		// end building and upload vertex buffers
-		for (RenderType renderType : INSTANCE.renderedTypes) {
-			VertexBuffer buffer = INSTANCE.vertexBuffers.get(renderType);
-			BufferBuilder bufferBuilder = BUFFERS.get(renderType);
-			MeshData renderedBuffer = bufferBuilder.build();
-			buffer.bind();
-			buffer.upload(renderedBuffer);
-			VertexBuffer.unbind();
-		}
-		
-		// flush buffers
-		BUFFERS.clear();
-	}
-	
-	private static BufferBuilder getOrSetBufferBuilder(RenderType renderType) {
-		return getOrSetBufferBuilder(renderType, BUFFERS, BYTE_BUFFER_BUILDERS);
-	}
-	
-	public static BufferBuilder getOrSetBufferBuilder(RenderType renderType, Map<RenderType, BufferBuilder> buffers, SectionBufferBuilderPack byteBufferBuilders) {
-		if (!buffers.containsKey(renderType)) {
-			ByteBufferBuilder byteBufferBuilder = byteBufferBuilders.buffer(renderType);
-			BufferBuilder bufferBuilder = new BufferBuilder(byteBufferBuilder, renderType.mode(), renderType.format());
-			buffers.put(renderType, bufferBuilder);
-			return bufferBuilder;
-		} else {
-			return buffers.get(renderType);
-		}
+		cachedBlocks = List.copyOf(entries);
 	}
 	
 	public static void setRebuild(boolean rebuild) {
@@ -220,8 +152,8 @@ public final class JarInternalsRenderer implements Initializable, BlockAndTintGe
 	}
 	
 	@Override
-	public float getShade(Direction direction, boolean shade) {
-		return Objects.requireNonNull(Minecraft.getInstance().level).getShade(direction, shade);
+	public CardinalLighting cardinalLighting() {
+		return Objects.requireNonNull(Minecraft.getInstance().level).cardinalLighting();
 	}
 	
 	@Override
@@ -231,7 +163,8 @@ public final class JarInternalsRenderer implements Initializable, BlockAndTintGe
 	
 	@Override
 	public int getBlockTint(BlockPos blockPos, ColorResolver colorResolver) {
-		return tintCache.get(colorResolver).getColor(blockPos);
+		BlockTintCache cache = tintCache.get(colorResolver);
+		return cache != null ? cache.getColor(blockPos) : -1;
 	}
 	
 	@Override
@@ -257,7 +190,7 @@ public final class JarInternalsRenderer implements Initializable, BlockAndTintGe
 	}
 	
 	@Override
-	public int getMinBuildHeight() {
+	public int getMinY() {
 		return -64;
 	}
 	
@@ -269,6 +202,7 @@ public final class JarInternalsRenderer implements Initializable, BlockAndTintGe
 	@Override
 	public void worldinajar$setExternalBlockStateContainer(PalettedContainer<BlockState> externalBlockStateContainer) {
 		this.externalBlockStateContainer = externalBlockStateContainer;
+		this.cachedBlocks = null;
 	}
 	
 	@Override
@@ -279,5 +213,60 @@ public final class JarInternalsRenderer implements Initializable, BlockAndTintGe
 	@Override
 	public void worldinajar$setCenterOfJar(Vec3 centerOfJar) {
 		this.jarCenter = centerOfJar;
+	}
+	
+	public record BlockEntry(BlockPos pos, BlockState state) {}
+	
+	/**
+	 * A {@link MovingBlockRenderState} that delegates world lookups (face culling, ambient occlusion,
+	 * biome tints, lighting) to an arbitrary {@link BlockAndTintGetter}.
+	 */
+	@Environment(EnvType.CLIENT)
+	public static final class JarMovingBlockRenderState extends MovingBlockRenderState {
+		private final BlockAndTintGetter getter;
+		
+		public JarMovingBlockRenderState(BlockAndTintGetter getter) {
+			this.getter = getter;
+		}
+		
+		@Override
+		public CardinalLighting cardinalLighting() {
+			return getter.cardinalLighting();
+		}
+		
+		@Override
+		public @NotNull LevelLightEngine getLightEngine() {
+			return getter.getLightEngine();
+		}
+		
+		@Override
+		public int getBlockTint(BlockPos pos, ColorResolver color) {
+			return getter.getBlockTint(pos, color);
+		}
+		
+		@Override
+		public @Nullable BlockEntity getBlockEntity(BlockPos pos) {
+			return getter.getBlockEntity(pos);
+		}
+		
+		@Override
+		public @NotNull BlockState getBlockState(BlockPos pos) {
+			return getter.getBlockState(pos);
+		}
+		
+		@Override
+		public @NotNull FluidState getFluidState(BlockPos pos) {
+			return getter.getFluidState(pos);
+		}
+		
+		@Override
+		public int getHeight() {
+			return getter.getHeight();
+		}
+		
+		@Override
+		public int getMinY() {
+			return getter.getMinY();
+		}
 	}
 }

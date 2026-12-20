@@ -6,20 +6,18 @@
 	"mixins": [
 		"Accessor_BaseContainerBlockEntity",
 		"AnvilMenuMixin",
-		"AxeItemMixin",
 		"BlockBehaviourMixin",
 		"BuiltInPackSourceMixin",
 		"EntityMixin",
-		"HarvestProviderMixin",
 		"LevelChunkMixin",
-		"LevelMixin",
 		"NearestAttackableTargetGoalMixin",
 		"PlayerListMixin",
 		"PlayerMixin",
-		"breakingbedrock.Mixin_BedrockBlock"
+		"ServerLevelMixin"
 	],
 	"client": [
 		"MultiPlayerGameModeMixin",
+		"client.ClientLevelMixin",
 		"client.ClientPacketListenerMixin",
 		"client.PackRepositoryMixin",
 		"client.SkinManagerMixin"

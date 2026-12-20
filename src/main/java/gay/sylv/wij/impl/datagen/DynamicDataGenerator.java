@@ -29,11 +29,13 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.IoSupplier;
-import net.minecraft.util.FastColor;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.item.Item;
 import org.jetbrains.annotations.NotNull;
 
@@ -41,7 +43,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static gay.sylv.wij.impl.datagen.RuntimeResourcePackImpl.generatedTag;
 import static gay.sylv.wij.impl.util.Constants.modId;
@@ -64,7 +65,7 @@ public final class DynamicDataGenerator implements Initializable {
 					BuiltInRegistries.ITEM,
 					type.getIdentifier(),
 					new BarkItem(
-							new Item.Properties(),
+							new Item.Properties().setId(ResourceKey.create(Registries.ITEM, type.getIdentifier())),
 							type
 					)
 			);
@@ -102,7 +103,7 @@ public final class DynamicDataGenerator implements Initializable {
 			RuntimeResourcePack.getInstance().addModel(type.getResourceIdentifier("item"), model);
 		}
 		
-		private static String generatedModel(ResourceLocation id) {
+		private static String generatedModel(Identifier id) {
 			return String.format("""
               {
               	"parent": "item/generated",
@@ -121,7 +122,7 @@ public final class DynamicDataGenerator implements Initializable {
 		public static void generate(RuntimeResourcePack rrp, List<PackResources> resources) {
 			NativeImage barkMask = getTexture(rrp, "bark.png");
 			
-			Map<ResourceLocation, IoSupplier<InputStream>> data = new HashMap<>();
+			Map<Identifier, IoSupplier<InputStream>> data = new HashMap<>();
 			
 			BarkType.getTypes().stream()
 					.map(type -> {
@@ -158,7 +159,7 @@ public final class DynamicDataGenerator implements Initializable {
 						}
 						
 						NativeImage expandedMask = expand(barkMask, log.getWidth(), log.getHeight());
-						int shadowMask = FastColor.ABGR32.color(255, 0, 0, 255);
+						int shadowMask = ARGB.color(255, 0, 0, 255);
 						maskImage(expandedMask, log);
 						maskImage(log, darkenedLog, shadowMask);
 						
@@ -196,28 +197,23 @@ public final class DynamicDataGenerator implements Initializable {
 			}
 			
 			NativeImage newMask = new NativeImage(mask.format(), width, height, false);
-			int[] pixels = mask.getPixelsRGBA();
-			AtomicInteger index = new AtomicInteger();
-			newMask.applyToAllPixels(pixel -> {
-				int i = index.getAndIncrement();
-				if (i + 1 > mask.getWidth() * mask.getHeight()) {
-					index.set(1);
-					i = 0;
+			int[] pixels = mask.getPixels();
+			for (int y = 0; y < height; y++) {
+				for (int x = 0; x < width; x++) {
+					newMask.setPixel(x, y, pixels[(y * width + x) % pixels.length]);
 				}
-				
-				return pixels[i];
-			});
+			}
 			
 			return newMask;
 		}
 		
 		public static NativeImage multiplyBrightness(NativeImage texture, float multiply) {
 			return texture.mappedCopy(pixel -> {
-				int red = FastColor.ABGR32.red(pixel);
-				int green = FastColor.ABGR32.green(pixel);
-				int blue = FastColor.ABGR32.blue(pixel);
-				int alpha = FastColor.ABGR32.alpha(pixel);
-				return FastColor.ABGR32.color(alpha, (int) (blue * multiply), (int) (green * multiply), (int) (red * multiply));
+				int red = ARGB.red(pixel);
+				int green = ARGB.green(pixel);
+				int blue = ARGB.blue(pixel);
+				int alpha = ARGB.alpha(pixel);
+				return ARGB.color(alpha, (int) (red * multiply), (int) (green * multiply), (int) (blue * multiply));
 			});
 		}
 		
@@ -226,31 +222,30 @@ public final class DynamicDataGenerator implements Initializable {
 		}
 		
 		public static void maskImage(NativeImage mask, NativeImage texture, int maskColor) {
-			int maskRed = FastColor.ABGR32.red(maskColor);
-			int maskGreen = FastColor.ABGR32.green(maskColor);
-			int maskBlue = FastColor.ABGR32.blue(maskColor);
+			int maskRed = ARGB.red(maskColor);
+			int maskGreen = ARGB.green(maskColor);
+			int maskBlue = ARGB.blue(maskColor);
 			
-			int[] pixels = mask.getPixelsRGBA();
-			AtomicInteger index = new AtomicInteger();
-			texture.applyToAllPixels(pixel -> {
-				int i = index.getAndIncrement();
-				
-				int newRed = FastColor.ABGR32.red(pixel);
-				int newGreen = FastColor.ABGR32.green(pixel);
-				int newBlue = FastColor.ABGR32.blue(pixel);
-				
+			int[] pixels = mask.getPixels();
+			int[] texturePixels = texture.getPixels();
+			int width = texture.getWidth();
+			for (int i = 0; i < texturePixels.length; i++) {
+				int pixel = texturePixels[i];
 				int color = pixels[i];
-				int red = FastColor.ABGR32.red(color);
-				int green = FastColor.ABGR32.green(color);
-				int blue = FastColor.ABGR32.blue(color);
-				int alpha = FastColor.ABGR32.alpha(color);
+				int red = ARGB.red(color);
+				int green = ARGB.green(color);
+				int blue = ARGB.blue(color);
+				int alpha = ARGB.alpha(color);
 				
 				if (red == maskRed && green == maskGreen && blue == maskBlue) {
-					return FastColor.ABGR32.color(alpha, newBlue, newGreen, newRed);
+					texturePixels[i] = ARGB.color(alpha, ARGB.red(pixel), ARGB.green(pixel), ARGB.blue(pixel));
 				} else {
-					return color;
+					texturePixels[i] = color;
 				}
-			});
+			}
+			for (int i = 0; i < texturePixels.length; i++) {
+				texture.setPixel(i % width, i / width, texturePixels[i]);
+			}
 		}
 	}
 }

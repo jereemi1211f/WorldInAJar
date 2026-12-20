@@ -17,25 +17,23 @@
  */
 package gay.sylv.wij.impl.client.render;
 
-import com.mojang.blaze3d.vertex.VertexBuffer;
-import it.unimi.dsi.fastutil.objects.ReferenceArraySet;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.PalettedContainer;
+import net.minecraft.world.level.chunk.Strategy;
 
-import java.lang.ref.Cleaner;
-import java.util.Map;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 
 /**
- * A 16x16x16 sub-chunk. This uses VBOs for rendering.
+ * A 16x16x16 sub-chunk of a jar.
+ * <p>
+ * 26.4 port: the per-section {@code VertexBuffer}s were removed; rendering now happens through
+ * per-frame submissions in {@link JarInternalsRenderer} / {@link gay.sylv.wij.impl.client.block.entity.render.WorldJarRenderer}.
  * @author sylv
  */
 public class JarLevelChunkSection {
@@ -43,17 +41,8 @@ public class JarLevelChunkSection {
 	 * The bottom-south-west corner of the chunk. <b>Note</b>: This is automatically aligned to a 16x16x16 grid.
 	 */
 	private final BlockPos origin;
-	@SuppressWarnings({"FieldCanBeLocal", "unused"})
-	@Environment(EnvType.CLIENT)
-	private Cleaner.Cleanable cleanable;
-	@Environment(EnvType.CLIENT)
-	private Map<RenderType, VertexBuffer> vertexBuffers;
-	@Environment(EnvType.CLIENT)
-	private ReferenceArraySet<RenderType> renderedTypes;
 	private boolean hasBuilt = false;
 	private PalettedContainer<BlockState> blockStates;
-	
-	private static final Cleaner CLEANER = Cleaner.create();
 	
 	/**
 	 * @param offset The position of the chunk in 3-dimensions.
@@ -64,9 +53,8 @@ public class JarLevelChunkSection {
 				isClient,
 				// set empty BlockState container
 				new PalettedContainer<>(
-						Block.BLOCK_STATE_REGISTRY,
-						net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(),
-						PalettedContainer.Strategy.SECTION_STATES
+						Blocks.AIR.defaultBlockState(),
+						Strategy.createForBlockStates(Block.BLOCK_STATE_REGISTRY)
 				)
 		);
 	}
@@ -75,19 +63,8 @@ public class JarLevelChunkSection {
 	 * @param offset The position of the chunk in 3-dimensions.
 	 */
 	public JarLevelChunkSection(SectionPos offset, boolean isClient, PalettedContainer<BlockState> blockStates) {
-		origin = new BlockPos(offset.multiply(16));
+		origin = new BlockPos(offset.getX() * 16, offset.getY() * 16, offset.getZ() * 16);
 		this.blockStates = blockStates;
-		if (isClient) {
-			vertexBuffers = RenderType.chunkBufferLayers().stream()
-					.collect(
-							Collectors.toMap(
-									key -> key,
-									renderType -> new VertexBuffer(VertexBuffer.Usage.STATIC)
-							)
-					);
-			this.cleanable = CLEANER.register(this, new ClientClean(vertexBuffers));
-			this.renderedTypes = new ReferenceArraySet<>(RenderType.chunkBufferLayers().size());
-		}
 	}
 	
 	/**
@@ -118,21 +95,6 @@ public class JarLevelChunkSection {
 		this.hasBuilt = hasBuilt;
 	}
 	
-	@Environment(EnvType.CLIENT)
-	public ReferenceArraySet<RenderType> getRenderedTypes() {
-		return renderedTypes;
-	}
-	
-	@Environment(EnvType.CLIENT)
-	public void setRenderedTypes(ReferenceArraySet<RenderType> renderedTypes) {
-		this.renderedTypes = renderedTypes;
-	}
-	
-	@Environment(EnvType.CLIENT)
-	public Map<RenderType, VertexBuffer> getVertexBuffers() {
-		return vertexBuffers;
-	}
-	
 	public BlockPos getOrigin() {
 		return origin;
 	}
@@ -143,20 +105,5 @@ public class JarLevelChunkSection {
 	
 	public PalettedContainer<BlockState> getBlockStates() {
 		return this.blockStates;
-	}
-	
-	/**
-	 * Prevents memory leaks by closing {@link VertexBuffer}s.
-	 *
-	 * @author SoniEx2
-	 */
-	@Environment(EnvType.CLIENT)
-	private record ClientClean(Map<RenderType, VertexBuffer> vertexBuffers) implements Runnable {
-		@Override
-		public void run() {
-			Minecraft.getInstance().execute(() -> {
-				vertexBuffers.values().forEach(VertexBuffer::close);
-			});
-		}
 	}
 }
